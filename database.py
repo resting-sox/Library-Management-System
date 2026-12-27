@@ -80,3 +80,39 @@ def init_db():
     conn.commit()
     conn.close()
 
+def generate_book_id(cursor, lastName):
+    letters = [ch for ch in lastName.upper() if ch.isalpha()]
+    if not letters:
+        raise ValueError("The Author's Last name must contain at least one letter.")
+    firstNum = ord(letters[0]) - ord('A') + 1
+    secondNum = ord(letters[1]) - ord('A') + 1 #makes the first two letters of the authors last name into corresponding numbers
+    prefix = f"{firstNum:02d}{secondNum:02d}" #joins the 2 numbers each as 2 digits so the total is 4 digits
+
+    cursor.execute('SELECT lastSeq FROM prefix_counters WHERE prefix = ?', (prefix,))
+    counterRow = cursor.fetchone()
+    savedSeq = counterRow["lastSeq"] if counterRow else 0
+
+    cursor.execute(
+        "SELECT MAX(bookId) AS maxId FROM books WHERE bookId LIKE ?",
+        (prefix + '%',)
+    )
+    maxId = cursor.fetchone()
+    bookSeq = int(maxId[4:]) if maxId else 0
+
+    nextSeq = max(savedSeq, bookSeq) + 1
+    if nextSeq>999:
+        raise ValueError(f"Limit of 999 boks reached forauthor prefix {prefix}.")
+
+    cursor.execute(
+        "INSERT OR REPLACE INTO prefix_counters (prefix, lastSeq) VALUES (?, ?)",
+        (prefix, nextSeq)
+    )    
+    return f"{prefix}{nextSeq:03d}" 
+
+
+
+
+
+
+
+    
