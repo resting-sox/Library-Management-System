@@ -109,10 +109,18 @@ def generate_book_id(cursor, lastName):
     )    
     return f"{prefix}{nextSeq:03d}" 
 
+def generate_member_id(cursor, role="member"):
+    prefix = "LIB" if role == "librarian" else "MEM"
 
+    cursor.execute('SELECT lastSeq FROM prefix_counters WHERE prefix = ?', (prefix,))
+    counterRow = cursor.fetchone()
+    savedSeq = counterRow["lastSeq"] if counterRow else 0
 
-
-
-
+    nextSeq = savedSeq + 1
+    cursor.execute(
+        "INSERT OR REPLACE INTO prefix_counters (prefix, lastSeq) VALUES (?, ?)",
+        (prefix, nextSeq)
+    )
+    return f"{prefix}{nextSeq:03d}"
 
     
