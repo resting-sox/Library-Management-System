@@ -3,7 +3,7 @@ from werkzeug.security import generate_password_hash
 import config
 from database import get_db_connection, init_db, generate_book_id, generate_member_id
 
-def seed_databse():
+def seed_database():
     init_db()  # Initialise databses
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -119,7 +119,7 @@ def seed_databse():
 
     activeBorrow = todayDate-timedelta(days=4)
     activeDue = activeBorrow + timedelta(days=config.loanDays)
-    cursor.execute("UPDATE books SET isBORROW = 1 WHERE bookId = ?",(bookIds[4],))
+    cursor.execute("UPDATE books SET isBORROWED = 1 WHERE bookId = ?",(bookIds[4],))
     cursor.execute("""
         INSERT INTO borrow_history(bookId, memberId,borrowDate,dueDate)
         VALUES (?,?,?,?)
@@ -136,7 +136,7 @@ def seed_databse():
         (bookIds[5],memberTwoId,overdueBorrow.isoformat(),overdueDue.isoformat()))
 
     cursor.execute("""
-        INSER INTO reservations (bookId,memberId,reservedDate,status)
+        INSERT INTO reservations (bookId,memberId,reservedDate,status)
         VALUES (?,?,?,'active')""",
         (bookIds[4],memberTwoId,(todayDate-timedelta(days=1)).isoformat()))
 
@@ -147,4 +147,4 @@ def seed_databse():
     print(f"Demo Member -> ID : {memberOneId} | Password: member123")
 
 if __name__ == "__main__":
-    seed_databse()
+    seed_database()
