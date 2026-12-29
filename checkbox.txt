@@ -1,0 +1,63 @@
+Core Build (Shippable Software)
+
+    [ ] Milestone 1: Project Skeleton, Theme Engine & Database Core
+
+        Fresh Git repo (dewey), .venv, .gitignore, requirements.txt (customtkinter, pillow, werkzeug, requests).
+
+        theme.py (neutral wireframe defaults + full styling knobs) and empty assets/ folders ready for your art.
+
+        core/database.py with all 6 tables (settings, books, members, borrow_history, reservations, prefix_counters) and your permanent AABBCCC + MEMxxx/LIBxxx ID generators.
+
+        core/seed.py for the one-click Demo Library option.
+
+    [ ] Milestone 2: First-Run Setup Wizard, App Shell & Auth / Idle Timer
+
+        main.py launcher that detects whether library.db exists: if not, opens the Welcome / Setup Wizard (Set Up New Library vs. Launch Demo Library).
+
+        Main window layout (top bar + navigation sidebar + swappable content area) reading 100% of its colors/fonts from theme.py.
+
+        Login dialog (MEMxxx / LIBxxx + hashed password), Member signup, Switch User / Logout button, and the 60-second inactivity auto-logout tracker (resets on any mouse click, scroll, movement, or keypress).
+
+    [ ] Milestone 3: Kiosk Catalog, Live Search & Book Details
+
+        Clean Catalog Table View with live search as you type (Title, Author, 7-digit Book ID, Genre), dropdown filters (Genre, Language, Status, Sort), and Copy Count badges (Copy 1 of 2).
+
+        Book Details modal/view showing cover image (or styled fallback), synopsis, publish year, page count, availability, and borrow status.
+
+    [ ] Milestone 4: Librarian Book Management & Open Library Auto-Fill
+
+        Librarian-only Register Book form using your AABBCCC ID generator + Open Library API Lookup (search by ISBN or title to auto-fill metadata and download the cover image locally into assets/covers/ so it works offline afterward!).
+
+        Edit Book (updates metadata without changing permanent bookId) and Safe Remove Book (blocks removing borrowed books, respects demo protection if enabled, permanently records ID in prefix_counters).
+
+    [ ] Milestone 5: Circulation Engine — Self-Borrow, Returns, Renewals & Fines
+
+        Member Self-Borrow (Kiosk): Enforces maxBorrowLimit AND blocks borrowing if the member has any overdue loan or unpaid fine.
+
+        Librarian Return Desk: Marks books returned, calculates late days and overdue fines automatically, and flashes a hold alert if the book is reserved.
+
+        Librarian-Only Controls: Renew active loan (+renewalDays, blocked if overdue, already renewed, or reserved) and "Mark Fine Paid" checkbox/button.
+
+    [ ] Milestone 6: Reservations, Member Account View & Librarian Settings
+
+        Book Reservations: Members can place/cancel holds on currently checked-out books; return desk flags the next person in queue automatically.
+
+        My Account View: Logged-in members see their active loans, due dates, unpaid fines, active reservations, and past borrow history.
+
+        Librarian Settings & Member Directory: Edit Library Name, Currency ($, ₹, €, £), Loan Days, Renewal Days, Max Renewals, Borrow Limit, Daily Fine Rate, Idle Timeout (seconds), toggle whether members can self-signup at the kiosk, and view/add members.
+
+    [ ] Milestone 7: Your Design Pass, Polish & .exe Release
+
+        Swap in your custom colors, fonts, logos, icons, and optional vintage background wallpaper inside theme.py and assets/.
+
+        Add confirmation popups for destructive actions, clean toast banners, and full testing of both Fresh Setup and Demo Library flows.
+
+        Bundle Dewey.exe with PyInstaller, zip it cleanly, upload to GitHub Releases (and/or itch.io), and write README.md with screenshots and reviewer instructions.
+
+Optional Extras (Add Anytime Before Milestone 7 If Time Permits)
+
+    [ ] Extra E1: CSV Export — Native Windows "Save As..." export for the Book Catalog and Borrow History (~30 lines using Python's built-in csv module).
+
+    [ ] Extra E2: Printable Barcode / QR Labels — Generate scannable barcode/QR PNG labels for any book's 7-digit bookId (plus automatic support for USB barcode scanners, which type into search/borrow boxes like a keyboard).
+
+    [ ] Extra E3: Librarian Analytics & Charts — Visual stats panel with summary cards and genre/activity charts (matplotlib).

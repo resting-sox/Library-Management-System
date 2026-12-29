@@ -1,0 +1,11 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+library.db
+assets/covers/*
+!assets/covers/.gitkeep
+build/
+dist/
+*.spec
