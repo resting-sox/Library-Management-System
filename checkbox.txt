@@ -1,6 +1,6 @@
 Core Build (Shippable Software)
 
-    [ ] Milestone 1: Project Skeleton, Theme Engine & Database Core
+    [.] Milestone 1: Project Skeleton, Theme Engine & Database Core
 
         Fresh Git repo (dewey), .venv, .gitignore, requirements.txt (customtkinter, pillow, werkzeug, requests).
 

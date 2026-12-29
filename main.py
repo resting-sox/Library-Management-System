@@ -1,75 +1,40 @@
 import customtkinter as ctk
-import theme
-from core.database import get_db_connection, get_settings, is_library_initialized
+import theme 
+from core.database import is_library_initialized
+from ui.app_window import AppWindow
+from ui.setup_wizard import SetupWizard
 
-
-def launch_smoke_test():
+def launch_dewey():
     ctk.set_appearance_mode("light")
-
     root = ctk.CTk()
-    root.title("Dewey — Milestone 1 Check")
-    root.geometry("560x340")
+    root.title("Dewey")
+    root.geometry(f"{theme.LAYOUT['window_width']}x{theme.LAYOUT['window_height']}")
+    root.minsize(theme.LAYOUT["min_width"], theme.LAYOUT["min_height"])
     root.configure(fg_color=theme.COLORS["bg_window"])
 
-    card = ctk.CTkFrame(
-        root,
-        fg_color=theme.COLORS["bg_surface"],
-        border_color=theme.COLORS["border"],
-        border_width=theme.LAYOUT["border_width"],
-        corner_radius=theme.LAYOUT["corner_radius"],
-    )
-    card.pack(fill="both", expand=True, padx=28, pady=28)
+    activeScreen = {"widget": None}
 
-    ctk.CTkLabel(
-        card,
-        text="Dewey Desktop Core",
-        font=theme.get_font("title", "bold"),
-        text_color=theme.COLORS["text_main"],
-    ).pack(pady=(24, 6))
+    def mount_screen(widget):
+        if activeScreen["widget"] is not None:
+            activeScreen["widget"].destroy()
+        activeScreen["widget"] = widget
+        widget.pack(fill="both", expand=True)
+
+    def open_main_app(initialUser=None,welcomeMessage = None):
+        appShell = AppWindow(
+            root,
+            initialUser=initialUser,
+            welcomeMessage=welcomeMessage,
+        )
+        mount_screen(appShell)
 
     if is_library_initialized():
-        settings = get_settings()
-        conn = get_db_connection()
-        try:
-            bookCount = conn.execute("SELECT COUNT(*) AS count FROM books").fetchone()["count"]
-            memberCount = conn.execute("SELECT COUNT(*) AS count FROM members").fetchone()["count"]
-        finally:
-            conn.close()
-
-        statusText = (
-            f"Connected to: {settings['libraryName']}\n"
-            f"Books Loaded: {bookCount}   |   Accounts Loaded: {memberCount}\n"
-            f"Loan Window: {settings['loanDays']} days   |   "
-            f"Fine Rate: {settings['currencySymbol']}{settings['finePerDay']:.2f}/day"
-        )
-        badgeColor = theme.COLORS["success"]
+        open_main_app()
     else:
-        statusText = "No library initialized yet.\nRun 'python -m core.seed' to test demo data."
-        badgeColor = theme.COLORS["warning"]
-
-    ctk.CTkLabel(
-        card,
-        text=statusText,
-        font=theme.get_font("body"),
-        text_color=badgeColor,
-        justify="center",
-    ).pack(pady=18)
-
-    ctk.CTkButton(
-        card,
-        text="Close Check",
-        command=root.destroy,
-        fg_color=theme.COLORS["primary"],
-        hover_color=theme.COLORS["primary_hover"],
-        text_color=theme.COLORS["primary_text"],
-        font=theme.get_font("body", "bold"),
-        corner_radius=theme.LAYOUT["corner_radius"],
-        width=160,
-        height=38,
-    ).pack(pady=(8, 20))
+        wizard = SetupWizard(root, onComplete=open_main_app)
+        mount_screen(wizard)
 
     root.mainloop()
 
-
 if __name__ == "__main__":
-    launch_smoke_test()
+    launch_dewey()
