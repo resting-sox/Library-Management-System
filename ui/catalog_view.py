@@ -8,14 +8,25 @@ from core.books import (
     get_filter_options,
     resolve_book_cover,
 )
+from core.circulation import borrow_book, get_member_borrow_eligibility
 from ui.components import load_ctk_image, make_button
 
 
 class CatalogView(ctk.CTkFrame):
-    def __init__(self, parent, currentUser=None, settings=None, onTrackDialog=None):
+    def __init__(
+        self,
+        parent,
+        currentUser=None,
+        settings=None,
+        onNotify=None,
+        onRequireLogin=None,
+        onTrackDialog=None,
+    ):
         super().__init__(parent, fg_color=theme.COLORS["bg_window"])
         self.currentUser = currentUser
         self.settings = settings or {}
+        self.onNotify = onNotify
+        self.onRequireLogin = onRequireLogin
         self.onTrackDialog = onTrackDialog
         self.searchAfterJob = None
 
@@ -31,6 +42,10 @@ class CatalogView(ctk.CTkFrame):
 
         self.searchVar.trace_add("write", self._on_search_change)
         self.refresh_catalog()
+
+    def _notify(self, message, level="info"):
+        if self.onNotify:
+            self.onNotify(message, level=level)
 
     def _build_header(self):
         headerRow = ctk.CTkFrame(self, fg_color="transparent")
@@ -74,7 +89,6 @@ class CatalogView(ctk.CTkFrame):
         )
         filterCard.pack(fill="x", pady=(0, 12))
 
-        # Top row: Search input
         searchRow = ctk.CTkFrame(filterCard, fg_color="transparent")
         searchRow.pack(fill="x", padx=14, pady=(12, 8))
 
@@ -91,7 +105,6 @@ class CatalogView(ctk.CTkFrame):
         )
         self.searchEntry.pack(side="left", fill="x", expand=True)
 
-        # Bottom row: Filter dropdowns
         options = get_filter_options()
         genreValues = ["All"] + options["genres"]
         langValues = ["All"] + options["languages"]
@@ -154,7 +167,6 @@ class CatalogView(ctk.CTkFrame):
         )
         tableCard.pack(fill="both", expand=True)
 
-        # Sticky column header
         headerBar = ctk.CTkFrame(
             tableCard,
             fg_color=theme.COLORS["bg_sidebar"],
@@ -266,7 +278,6 @@ class CatalogView(ctk.CTkFrame):
         rowFrame.pack(fill="x", pady=2)
         self._configure_table_columns(rowFrame)
 
-        # Col 0: 7-digit Book ID
         ctk.CTkLabel(
             rowFrame,
             text=book["bookId"],
@@ -275,7 +286,6 @@ class CatalogView(ctk.CTkFrame):
             anchor="w",
         ).grid(row=0, column=0, sticky="ew", padx=8, pady=10)
 
-        # Col 1: Title + optional Copy Count Badge
         titleCell = ctk.CTkFrame(rowFrame, fg_color="transparent")
         titleCell.grid(row=0, column=1, sticky="ew", padx=8, pady=8)
 
@@ -303,7 +313,6 @@ class CatalogView(ctk.CTkFrame):
                 corner_radius=6,
             ).pack(anchor="w", pady=(3, 0))
 
-        # Col 2: Author
         ctk.CTkLabel(
             rowFrame,
             text=book["author"],
@@ -314,7 +323,6 @@ class CatalogView(ctk.CTkFrame):
             justify="left",
         ).grid(row=0, column=2, sticky="ew", padx=8, pady=10)
 
-        # Col 3: Genre
         ctk.CTkLabel(
             rowFrame,
             text=book["genre"],
@@ -323,7 +331,6 @@ class CatalogView(ctk.CTkFrame):
             anchor="w",
         ).grid(row=0, column=3, sticky="ew", padx=8, pady=10)
 
-        # Col 4: Language
         ctk.CTkLabel(
             rowFrame,
             text=book["language"],
@@ -332,7 +339,6 @@ class CatalogView(ctk.CTkFrame):
             anchor="w",
         ).grid(row=0, column=4, sticky="ew", padx=8, pady=10)
 
-        # Col 5: Status Pill
         if not book["isBorrowed"]:
             statusText = "Available"
             pillBg = theme.COLORS["success_bg"]
@@ -359,7 +365,6 @@ class CatalogView(ctk.CTkFrame):
             height=24,
         ).pack()
 
-        # Col 6: Details button
         make_button(
             rowFrame,
             "View",
@@ -378,21 +383,47 @@ class CatalogView(ctk.CTkFrame):
             self.winfo_toplevel(),
             book=details,
             currentUser=self.currentUser,
+            settings=self.settings,
+            onBorrowComplete=self._on_borrow_complete,
+            onRequireLogin=self._request_login_for_borrow,
         )
         if self.onTrackDialog is not None:
             self.onTrackDialog(dialog)
 
+    def _on_borrow_complete(self, message, level="success"):
+        self.refresh_catalog()
+        self._notify(message, level=level)
+
+    def _request_login_for_borrow(self, bookTitle):
+        if self.onRequireLogin:
+            self.onRequireLogin(
+                promptTitle="Sign In to Borrow",
+                promptSubtitle=f"Sign in with your Member ID to borrow '{bookTitle}'.",
+                afterLoginPage="catalog",
+            )
+
 
 class BookDetailsDialog(ctk.CTkToplevel):
-    def __init__(self, parent, book, currentUser=None):
+    def __init__(
+        self,
+        parent,
+        book,
+        currentUser=None,
+        settings=None,
+        onBorrowComplete=None,
+        onRequireLogin=None,
+    ):
         super().__init__(parent)
         self.book = book
         self.currentUser = currentUser
+        self.settings = settings or {}
+        self.onBorrowComplete = onBorrowComplete
+        self.onRequireLogin = onRequireLogin
         self.coverRef = None
 
         self.title(f"Dewey — {book['title']}")
-        self.geometry("700x540")
-        self.minsize(640, 480)
+        self.geometry("720x580")
+        self.minsize(650, 510)
         self.configure(fg_color=theme.COLORS["bg_window"])
         self.transient(parent)
         self.grab_set()
@@ -412,31 +443,9 @@ class BookDetailsDialog(ctk.CTkToplevel):
         body.grid_columnconfigure(1, weight=1)
         body.grid_rowconfigure(0, weight=1)
 
-        # Left column: Cover box
         self._build_cover_column(body)
-
-        # Right column: Scrollable metadata + synopsis + status
         self._build_info_column(body)
-
-        # Footer buttons
-        footer = ctk.CTkFrame(outerCard, fg_color="transparent")
-        footer.pack(fill="x", padx=20, pady=(6, 16))
-
-        ctk.CTkLabel(
-            footer,
-            text="Self-borrow & reservation controls plug in here in Milestones 5 & 6.",
-            font=theme.get_font("small"),
-            text_color=theme.COLORS["text_muted"],
-        ).pack(side="left")
-
-        make_button(
-            footer,
-            "Close",
-            self.destroy,
-            variant="primary",
-            width=110,
-            height=34,
-        ).pack(side="right")
+        self._build_footer(outerCard)
 
         self.after(80, self._focus_dialog)
         self._load_cover_async()
@@ -488,7 +497,6 @@ class BookDetailsDialog(ctk.CTkToplevel):
         )
         infoScroll.grid(row=0, column=1, sticky="nsew")
 
-        # Badges row
         badgeRow = ctk.CTkFrame(infoScroll, fg_color="transparent")
         badgeRow.pack(fill="x", pady=(0, 8))
 
@@ -539,7 +547,6 @@ class BookDetailsDialog(ctk.CTkToplevel):
                 height=24,
             ).pack(side="left")
 
-        # Title & Author
         ctk.CTkLabel(
             infoScroll,
             text=self.book["title"],
@@ -558,7 +565,6 @@ class BookDetailsDialog(ctk.CTkToplevel):
             anchor="w",
         ).pack(fill="x", pady=(0, 12))
 
-        # Metadata grid
         metaCard = ctk.CTkFrame(
             infoScroll,
             fg_color=theme.COLORS["bg_subtle"],
@@ -596,7 +602,6 @@ class BookDetailsDialog(ctk.CTkToplevel):
                 anchor="w",
             ).pack(fill="x")
 
-        # Synopsis
         ctk.CTkLabel(
             infoScroll,
             text="About This Book",
@@ -616,7 +621,6 @@ class BookDetailsDialog(ctk.CTkToplevel):
             wraplength=410,
         ).pack(fill="x", pady=(0, 12))
 
-        # Circulation status box
         statusBox = ctk.CTkFrame(
             infoScroll,
             fg_color=theme.COLORS["bg_window"],
@@ -627,7 +631,8 @@ class BookDetailsDialog(ctk.CTkToplevel):
         statusBox.pack(fill="x", pady=(0, 6))
 
         if not self.book["isBorrowed"]:
-            statusDetail = "Currently on the shelf and available for checkout."
+            loanDays = self.settings.get("loanDays", 14)
+            statusDetail = f"On the shelf and ready for self-checkout ({loanDays}-day loan)."
             if self.book["totalCopies"] > 1:
                 statusDetail += (
                     f"\n{self.book['availableCopies']} of {self.book['totalCopies']} "
@@ -653,6 +658,97 @@ class BookDetailsDialog(ctk.CTkToplevel):
             justify="left",
             wraplength=390,
         ).pack(fill="x", padx=12, pady=10)
+
+    def _build_footer(self, parent):
+        footer = ctk.CTkFrame(parent, fg_color="transparent")
+        footer.pack(fill="x", padx=20, pady=(6, 16))
+
+        self.actionNoteLabel = ctk.CTkLabel(
+            footer,
+            text="",
+            font=theme.get_font("small", "bold"),
+            text_color=theme.COLORS["text_muted"],
+            anchor="w",
+            justify="left",
+            wraplength=380,
+        )
+        self.actionNoteLabel.pack(side="left", fill="x", expand=True, padx=(0, 12))
+
+        make_button(
+            footer,
+            "Close",
+            self.destroy,
+            variant="outline",
+            width=95,
+            height=36,
+        ).pack(side="right")
+
+        if not self.book["isBorrowed"]:
+            if self.currentUser is None:
+                self.actionNoteLabel.configure(
+                    text="Sign in with your Member ID to borrow this copy at the kiosk."
+                )
+                make_button(
+                    footer,
+                    "Sign In to Borrow",
+                    self._handle_guest_borrow,
+                    variant="primary",
+                    width=165,
+                    height=36,
+                ).pack(side="right", padx=(0, 8))
+            else:
+                eligibility = get_member_borrow_eligibility(self.currentUser["memberId"])
+                if eligibility["canBorrow"]:
+                    self.actionNoteLabel.configure(
+                        text=(
+                            f"Borrowing as {self.currentUser['name']} "
+                            f"({eligibility['activeCount']}/{eligibility['maxBorrowLimit']} active loans)"
+                        ),
+                        text_color=theme.COLORS["success"],
+                    )
+                    make_button(
+                        footer,
+                        "Borrow Book",
+                        self._handle_borrow,
+                        variant="primary",
+                        width=145,
+                        height=36,
+                    ).pack(side="right", padx=(0, 8))
+                else:
+                    self.actionNoteLabel.configure(
+                        text=f"Cannot borrow: {eligibility['reasons'][0]}",
+                        text_color=theme.COLORS["danger"],
+                    )
+                    blockedBtn = make_button(
+                        footer,
+                        "Borrow Blocked",
+                        lambda: None,
+                        variant="secondary",
+                        width=145,
+                        height=36,
+                    )
+                    blockedBtn.configure(state="disabled")
+                    blockedBtn.pack(side="right", padx=(0, 8))
+        else:
+            self.actionNoteLabel.configure(
+                text="Checked out — reservation waitlist button plugs in next in Milestone 6."
+            )
+
+    def _handle_guest_borrow(self):
+        title = self.book["title"]
+        self.destroy()
+        if self.onRequireLogin:
+            self.onRequireLogin(title)
+
+    def _handle_borrow(self):
+        ok, msg, _info = borrow_book(self.book["bookId"], self.currentUser["memberId"])
+        if not ok:
+            self.actionNoteLabel.configure(text=msg, text_color=theme.COLORS["danger"])
+            return
+
+        self.destroy()
+        if self.onBorrowComplete:
+            self.onBorrowComplete(msg, level="success")
 
     def _load_cover_async(self):
         bookId = self.book["bookId"]
