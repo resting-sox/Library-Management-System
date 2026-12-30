@@ -8,6 +8,8 @@ from ui.librarian_books import LibrarianBooksView
 from ui.librarian_desk import LibrarianDeskView
 from ui.account_view import AccountView
 from ui.librarian_settings import LibrarianSettingsView
+from ui.ad_widget import SidebarAdCard
+from ui.quiz_view import QuizView
 
 
 class AppWindow(ctk.CTkFrame):
@@ -213,6 +215,7 @@ class AppWindow(ctk.CTkFrame):
         self._add_nav_button(topSection, "catalog", "Browse Catalog")
         if not isLibrarian:
             self._add_nav_button(topSection, "account", "My Account")
+        self._add_nav_button(topSection, "quiz", "Library Quiz")
 
         if isLibrarian:
             ctk.CTkFrame(topSection, height=1, fg_color=theme.COLORS["border"]).pack(
@@ -238,6 +241,10 @@ class AppWindow(ctk.CTkFrame):
         # Bottom sidebar quick action
         bottomSection = ctk.CTkFrame(self.sidebar, fg_color="transparent")
         bottomSection.pack(fill="x", side="bottom", padx=12, pady=14)
+
+        SidebarAdCard(bottomSection, onTrackDialog=self._track_dialog).pack(
+            fill="x", pady=(0, 10)
+        )
 
         if self.currentUser is None:
             make_button(
@@ -397,6 +404,13 @@ class AppWindow(ctk.CTkFrame):
                 onTrackDialog=self._track_dialog,
             )
             accountScreen.pack(fill="both", expand=True)
+        elif pageKey == "quiz":
+            quizScreen = QuizView(
+                self.pageContainer,
+                currentUser=self.currentUser,
+                onReturnToCatalog=lambda: self.navigate("catalog"),
+            )
+            quizScreen.pack(fill="both", expand=True)
         elif pageKey == "librarian_desk":
             deskScreen = LibrarianDeskView(
                 self.pageContainer,
