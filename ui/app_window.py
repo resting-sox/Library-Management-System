@@ -4,6 +4,7 @@ import theme
 from core.database import get_db_connection, get_settings
 from ui.components import LoginDialog, SignupDialog, ToastBanner, load_ctk_image, make_button
 from ui.catalog_view import CatalogView
+from ui.librarian_books import LibrarianBooksView
 
 
 class AppWindow(ctk.CTkFrame):
@@ -371,6 +372,13 @@ class AppWindow(ctk.CTkFrame):
                 onTrackDialog=self._track_dialog,
             )
             catalogScreen.pack(fill="both", expand=True)
+        elif pageKey == "librarian_books":
+            booksScreen = LibrarianBooksView(
+                self.pageContainer,
+                onNotify=self.toast.show,
+                onTrackDialog=self._track_dialog,
+            )
+            booksScreen.pack(fill="both", expand=True)
         elif pageKey == "account":
             self._render_account_overview()
         else:

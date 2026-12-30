@@ -494,3 +494,81 @@ class SignupDialog(ctk.CTkToplevel):
         userDict = self.createdUser
         self.destroy()
         self.onSignupSuccess(userDict)
+
+class ConfirmDialog(ctk.CTkToplevel):
+    def __init__(self,
+            parent,
+            titleText,
+            messageText,
+            confirmLabel="Confirm",
+            confirmVariant="danger",
+            onConfirm=None,):
+          
+        super().__init__(parent)
+        self.onConfirm = onConfirm
+
+        self.title(f"Dewey - {titleText}")
+        self.geometry("460x240")
+        self.minsize(430,220)
+        self.configure(fg_color=theme.COLORS["bg_window"])
+        self.transient(parent)
+        self.grab_set()
+
+        card = ctk.CTkFrame(
+            self,
+            fg_color=theme.COLORS["bg_surface"],
+            border_color=theme.COLORS["border"],
+            border_width=theme.LAYOUT["border_width"],
+            corner_radius=theme.LAYOUT["corner_radius"]
+        )
+        card.pack(fill="both",expand=True,padx=20,pady=20)
+
+        ctk.CTkLabel(
+            card,
+            text=titleText,
+            font=theme.get_font("heading","bold"),
+            text_color=theme.COLORS["text_main"],
+            anchor='w',
+        ).pack(fill='x',padx=20,pady=(18,6))
+
+        ctk.CTkLabel(
+            card,
+            text=messageText,
+            font=theme.get_font("body"),
+            text_color=theme.COLORS["text_muted"],
+            anchor="w",
+            justify="left",
+            wraplength=380,
+        ).pack(fill="x", padx=20, pady=(0, 18))
+
+        btnRow = ctk.CTkFrame(card, fg_color="transparent")
+        btnRow.pack(fill="x", padx=20, pady=(0, 16))
+
+        make_button(
+            btnRow,
+            confirmLabel,
+            self._handle_confirm,
+            variant=confirmVariant,
+            width=130,
+            height=36,
+        ).pack(side="right", padx=(8, 0))
+
+        make_button(
+            btnRow,
+            "Cancel",
+            self.destroy,
+            variant="outline",
+            width=100,
+            height=36,
+        ).pack(side="right")
+
+        self.after(80, self._focus_dialog)
+
+    def _focus_dialog(self):
+        if self.winfo_exists():
+            self.lift()
+
+    def _handle_confirm(self):
+        self.destroy()
+        if self.onConfirm:
+            self.onConfirm()
