@@ -7,6 +7,14 @@ The app has two modes:
 * **Member Kiosk Mode (default).** Anyone can walk up and search the catalog. After logging in with a Member ID (`MEMxxx`), they can borrow or reserve books, check their account, or play the Library Quiz. After 60 seconds of inactivity, Dewey logs them out and returns to the kiosk screen.
 * **Librarian Desk Mode.** Signing in with a Librarian ID (`LIBxxx`) lets you add, edit and remove books, mark returns, renew loans, settle fines, manage members and change library rules.
 
+## Why I Built Dewey
+
+I was reading the 12th book of A Series of Unfortunate Events (The Penultimate Peril) when I learned about the Dewey Decimal System. I found it so interesting that I went and researched it, and it turned out to be really cool.
+
+Around the same time, my school computer project was due, so I decided to make a library management system. It started out very small. Then I saw Hack Club's BattleTown program and decided to turn it into something fully fledged. I tried building it as a website, but about 10% of the way in I realized that might not be my thing, so I switched to desktop software.
+
+I wouldn't call this the best thing in the world, or even my greatest project, but it's one of my major ones and I'll keep it close to my heart. The idea, the whole book ID system and almost 90% of the features are my own ideas. I'm very proud that I didn't use AI to come up with them.
+
 ## Quick Start for Reviewers
 
 If there's no `library.db` when Dewey starts, the First-Run Setup Wizard opens with two options.
@@ -75,7 +83,7 @@ Some questions are built from the books in your `library.db` (author, genre, pub
 
 ## How to Run Dewey
 
-### Option 1: Windows app (itch.io or GitHub Releases)
+### Windows app (itch.io or GitHub Releases)
 
 * GitHub Releases: `[Link coming soon]`
 * itch.io: `[Link coming soon]`
@@ -83,29 +91,6 @@ Some questions are built from the books in your `library.db` (author, genre, pub
 1. Download `Dewey-Windows.zip` and extract it.
 2. Double-click `Dewey.exe` in the extracted folder.
 3. The build isn't code-signed, so Windows may say "Windows protected your PC." Click **More info → Run anyway**.
-
-### Option 2: Run from source (Windows, macOS, Linux)
-
-You'll need Python 3.10 or newer.
-
-```
-# 1. Clone the repository
-git clone https://github.com/<your-username>/<your-repo-name>.git
-cd <your-repo-name>
-
-# 2. Create and activate a virtual environment
-python -m venv .venv
-# Windows (PowerShell):
-.venv\Scripts\Activate.ps1
-# macOS / Linux:
-source .venv/bin/activate
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Launch Dewey
-python main.py
-```
 
 ## Project Structure
 
