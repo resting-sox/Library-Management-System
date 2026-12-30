@@ -3,6 +3,7 @@ import customtkinter as ctk
 import theme
 from core.database import get_db_connection, get_settings
 from ui.components import LoginDialog, SignupDialog, ToastBanner, load_ctk_image, make_button
+from ui.catalog_view import CatalogView
 
 
 class AppWindow(ctk.CTkFrame):
@@ -362,7 +363,15 @@ class AppWindow(ctk.CTkFrame):
         for child in self.pageContainer.winfo_children():
             child.destroy()
 
-        if pageKey == "account":
+        if pageKey == "catalog":
+            catalogScreen = CatalogView(
+                self.pageContainer,
+                currentUser=self.currentUser,
+                settings=self.settings,
+                onTrackDialog=self._track_dialog,
+            )
+            catalogScreen.pack(fill="both", expand=True)
+        elif pageKey == "account":
             self._render_account_overview()
         else:
             self._render_milestone_placeholder(pageKey)
