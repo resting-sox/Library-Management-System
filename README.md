@@ -67,6 +67,7 @@ Members are numbered from `MEM001` and librarians from `LIB001`, assigned automa
 * **Catalog search.** Results update as you type, searching title, author, Book ID, genre and ISBN. You can filter by genre, language and status, and sort the list. Books show Copy Count badges (`Copy 1 of 2`), and the Book Details window shows covers cached for offline use.
 * **Book management.** Add 1–20 copies at once, with a live preview of the `AABB` prefix. Look up a book by ISBN or title through the Open Library API to fill in its details, synopsis and cover. Editing a book doesn't change its ID. You can't remove a book that's checked out, reserved or demo-protected.
 * **Circulation.** Members borrow books themselves, but not if they've hit the borrow limit, have something overdue or owe a fine. Only librarians can return or renew. Late fines are calculated on return. A loan can't be renewed if it's overdue, out of renewals or reserved. Reservations are queued, and the librarian gets an alert when a held book comes back.
+* **Renewing and reserving.** Renewing a book adds 7 more days to the loan, and by default you can only do this once. Reserving is for a book someone else has borrowed: when it's returned, only the person who reserved it can take it.
 * **Separate roles.** Librarian accounts can't borrow. Members get a My Account page with their loans, reservations (with a Claim & Borrow button when a book is ready), fines and reading history.
 
 ## Hack Club Battle Town Quests
