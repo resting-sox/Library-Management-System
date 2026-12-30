@@ -6,6 +6,8 @@ from ui.components import LoginDialog, SignupDialog, ToastBanner, load_ctk_image
 from ui.catalog_view import CatalogView
 from ui.librarian_books import LibrarianBooksView
 from ui.librarian_desk import LibrarianDeskView
+from ui.account_view import AccountView
+from ui.librarian_settings import LibrarianSettingsView
 
 
 class AppWindow(ctk.CTkFrame):
@@ -206,8 +208,16 @@ class AppWindow(ctk.CTkFrame):
             anchor="w",
         ).pack(fill="x", padx=8, pady=(0, 6))
 
+        isLibrarian = self.currentUser is not None and self.currentUser["role"] == "librarian"
+
         self._add_nav_button(topSection, "catalog", "Browse Catalog")
-        self._add_nav_button(topSection, "account", "My Account")
+        if not isLibrarian:
+            self._add_nav_button(topSection, "account", "My Account")
+
+        if isLibrarian:
+            ctk.CTkFrame(topSection, height=1, fg_color=theme.COLORS["border"]).pack(
+                fill="x", padx=6, pady=14
+            )
 
         if self.currentUser and self.currentUser["role"] == "librarian":
             ctk.CTkFrame(topSection, height=1, fg_color=theme.COLORS["border"]).pack(
@@ -341,6 +351,9 @@ class AppWindow(ctk.CTkFrame):
         self.navigate("catalog")
         self.toast.show(reason, level="info")
 
+    def handle_settings_saved(self, message):
+        self.refresh_chrome()
+        self.toast.show(message, level="success")
     # ------------------------------------------------------------------
     # Navigation & Milestone 2 Views
     # ------------------------------------------------------------------
@@ -365,6 +378,7 @@ class AppWindow(ctk.CTkFrame):
         for child in self.pageContainer.winfo_children():
             child.destroy()
 
+        
         if pageKey == "catalog":
             catalogScreen = CatalogView(
                 self.pageContainer,
@@ -375,6 +389,14 @@ class AppWindow(ctk.CTkFrame):
                 onTrackDialog=self._track_dialog,
             )
             catalogScreen.pack(fill="both", expand=True)
+        elif pageKey == "account":
+            accountScreen = AccountView(
+                self.pageContainer,
+                currentUser=self.currentUser,
+                onNotify=self.toast.show,
+                onTrackDialog=self._track_dialog,
+            )
+            accountScreen.pack(fill="both", expand=True)
         elif pageKey == "librarian_desk":
             deskScreen = LibrarianDeskView(
                 self.pageContainer,
@@ -389,10 +411,14 @@ class AppWindow(ctk.CTkFrame):
                 onTrackDialog=self._track_dialog,
             )
             booksScreen.pack(fill="both", expand=True)
-        elif pageKey == "account":
-            self._render_account_overview()
-        else:
-            self._render_milestone_placeholder(pageKey)
+        elif pageKey == "librarian_settings":
+            settingsScreen = LibrarianSettingsView(
+                self.pageContainer,
+                onSettingsSaved=self.handle_settings_saved,
+                onNotify=self.toast.show,
+                onTrackDialog=self._track_dialog,
+            )
+            settingsScreen.pack(fill="both", expand=True)
 
     def _render_account_overview(self):
         card = ctk.CTkFrame(

@@ -73,11 +73,13 @@ def borrow_book(bookId, memberId):
     conn = get_db_connection()
     try:
         memberRow = conn.execute(
-            "SELECT memberId, name FROM members WHERE memberId = ?",
+            "SELECT memberId, name, role FROM members WHERE memberId = ?",
             (memberId,),
         ).fetchone()
         if memberRow is None:
             return False, "Account was not found.", None
+        if memberRow["role"] == "librarian":
+            return False, "Librarian accounts cannot borrow books. Use a Member ID instead.", None
 
         bookRow = conn.execute(
             "SELECT bookId, title, isBorrowed FROM books WHERE bookId = ?",
@@ -516,3 +518,251 @@ def get_recent_history(searchQuery="", limit=50):
         conn.close()
 
     return [dict(row) for row in rows]
+
+def get_book_reservation_info(bookId, memberId=None):
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT reservationId, memberId, reservedDate
+            FROM reservations
+            WHERE bookId = ? AND status = 'active'
+            ORDER BY reservedDate ASC, reservationId ASC
+            """,
+            (bookId,),
+        ).fetchall()
+
+        activeCount = len(rows)
+        firstMemberId = rows[0]["memberId"] if rows else None
+        userReservation = None
+        userPosition = None
+
+        if memberId:
+            for idx, row in enumerate(rows, start=1):
+                if row["memberId"] == memberId:
+                    userReservation = dict(row)
+                    userPosition = idx
+                    break
+
+            holdingRow = conn.execute(
+                """
+                SELECT recordId
+                FROM borrow_history
+                WHERE bookId = ? AND memberId = ? AND returnDate IS NULL
+                LIMIT 1
+                """,
+                (bookId, memberId),
+            ).fetchone()
+            isCurrentBorrower = holdingRow is not None
+        else:
+            isCurrentBorrower = False
+    finally:
+        conn.close()
+
+    return {
+        "activeCount": activeCount,
+        "firstMemberId": firstMemberId,
+        "userReservation": userReservation,
+        "userPosition": userPosition,
+        "isCurrentBorrower": isCurrentBorrower,
+    }
+
+
+def place_reservation(bookId, memberId):
+    todayStr = date.today().isoformat()
+
+    conn = get_db_connection()
+    memberRow = conn.execute(
+            "SELECT memberId, role FROM members WHERE memberId = ?",
+            (memberId,),
+    ).fetchone()
+    if memberRow is None:
+        return False, "Account was not found."
+    if memberRow["role"] == "librarian":
+            return False, "Librarian accounts cannot place reservations."
+    try:
+        bookRow = conn.execute(
+            "SELECT bookId, title, isBorrowed FROM books WHERE bookId = ?",
+            (bookId,),
+        ).fetchone()
+        if bookRow is None:
+            return False, f"Book {bookId} was not found."
+
+        existingHold = conn.execute(
+            """
+            SELECT reservationId
+            FROM reservations
+            WHERE bookId = ? AND memberId = ? AND status = 'active'
+            """,
+            (bookId, memberId),
+        ).fetchone()
+        if existingHold is not None:
+            return False, "You already have an active hold on this copy."
+
+        borrowingNow = conn.execute(
+            """
+            SELECT recordId
+            FROM borrow_history
+            WHERE bookId = ? AND memberId = ? AND returnDate IS NULL
+            """,
+            (bookId, memberId),
+        ).fetchone()
+        if borrowingNow is not None:
+            return False, "You already have this copy checked out."
+
+        activeQueueCount = conn.execute(
+            "SELECT COUNT(*) AS count FROM reservations WHERE bookId = ? AND status = 'active'",
+            (bookId,),
+        ).fetchone()["count"]
+
+        if not bookRow["isBorrowed"] and activeQueueCount == 0:
+            return False, "This copy is currently on the shelf—you can borrow it directly."
+
+        conn.execute(
+            """
+            INSERT INTO reservations (bookId, memberId, reservedDate, status)
+            VALUES (?, ?, ?, 'active')
+            """,
+            (bookId, memberId, todayStr),
+        )
+        conn.commit()
+        position = activeQueueCount + 1
+    finally:
+        conn.close()
+
+    return True, f"Hold placed on '{bookRow['title']}' ({bookId}). You are #{position} in the queue."
+
+
+def cancel_reservation(reservationId, actingMemberId=None, isLibrarian=False):
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            """
+            SELECT r.reservationId, r.bookId, r.memberId, r.status, b.title
+            FROM reservations r
+            JOIN books b ON b.bookId = r.bookId
+            WHERE r.reservationId = ?
+            """,
+            (reservationId,),
+        ).fetchone()
+
+        if row is None:
+            return False, "Reservation was not found."
+        if row["status"] != "active":
+            return False, "This reservation is no longer active."
+        if not isLibrarian and actingMemberId != row["memberId"]:
+            return False, "You can only cancel your own reservations."
+
+        conn.execute(
+            "UPDATE reservations SET status = 'cancelled' WHERE reservationId = ?",
+            (reservationId,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return True, f"Cancelled hold on '{row['title']}' ({row['bookId']})."
+
+
+def get_member_dashboard_data(memberId):
+    settings = get_settings()
+    todayDate = date.today()
+    todayStr = todayDate.isoformat()
+    finePerDay = float(settings["finePerDay"])
+    eligibility = get_member_borrow_eligibility(memberId)
+
+    conn = get_db_connection()
+    try:
+        activeRows = conn.execute(
+            """
+            SELECT
+                bh.recordId, bh.bookId, b.title, b.author,
+                bh.borrowDate, bh.dueDate, bh.renewalCount
+            FROM borrow_history bh
+            JOIN books b ON b.bookId = bh.bookId
+            WHERE bh.memberId = ? AND bh.returnDate IS NULL
+            ORDER BY bh.dueDate ASC
+            """,
+            (memberId,),
+        ).fetchall()
+
+        activeLoans = []
+        for row in activeRows:
+            item = dict(row)
+            dueObj = date.fromisoformat(item["dueDate"])
+            lateDays = max(0, (todayDate - dueObj).days)
+            item["isOverdue"] = item["dueDate"] < todayStr
+            item["lateDays"] = lateDays
+            item["estimatedFine"] = round(lateDays * finePerDay, 2)
+            activeLoans.append(item)
+
+        fineRows = conn.execute(
+            """
+            SELECT
+                bh.recordId, bh.bookId, b.title,
+                bh.dueDate, bh.returnDate, bh.fineAmount, bh.finePaid
+            FROM borrow_history bh
+            JOIN books b ON b.bookId = bh.bookId
+            WHERE bh.memberId = ? AND bh.fineAmount > 0
+            ORDER BY bh.finePaid ASC, bh.returnDate DESC, bh.recordId DESC
+            """,
+            (memberId,),
+        ).fetchall()
+        fines = [dict(row) for row in fineRows]
+
+        resRows = conn.execute(
+            """
+            SELECT
+                r.reservationId, r.bookId, r.reservedDate,
+                b.title, b.author, b.isBorrowed,
+                (
+                    SELECT COUNT(*)
+                    FROM reservations r2
+                    WHERE r2.bookId = r.bookId
+                      AND r2.status = 'active'
+                      AND (
+                          r2.reservedDate < r.reservedDate
+                          OR (r2.reservedDate = r.reservedDate AND r2.reservationId <= r.reservationId)
+                      )
+                ) AS queuePosition
+            FROM reservations r
+            JOIN books b ON b.bookId = r.bookId
+            WHERE r.memberId = ? AND r.status = 'active'
+            ORDER BY r.reservedDate ASC, r.reservationId ASC
+            """,
+            (memberId,),
+        ).fetchall()
+
+        activeReservations = []
+        for row in resRows:
+            item = dict(row)
+            item["isReadyForPickup"] = bool(
+                not item["isBorrowed"] and item["queuePosition"] == 1
+            )
+            activeReservations.append(item)
+
+        historyRows = conn.execute(
+            """
+            SELECT
+                bh.recordId, bh.bookId, b.title, b.author,
+                bh.borrowDate, bh.dueDate, bh.returnDate,
+                bh.fineAmount, bh.finePaid
+            FROM borrow_history bh
+            JOIN books b ON b.bookId = bh.bookId
+            WHERE bh.memberId = ? AND bh.returnDate IS NOT NULL
+            ORDER BY bh.returnDate DESC, bh.recordId DESC
+            LIMIT 50
+            """,
+            (memberId,),
+        ).fetchall()
+        pastHistory = [dict(row) for row in historyRows]
+    finally:
+        conn.close()
+
+    return {
+        "eligibility": eligibility,
+        "activeLoans": activeLoans,
+        "fines": fines,
+        "activeReservations": activeReservations,
+        "pastHistory": pastHistory,
+    }

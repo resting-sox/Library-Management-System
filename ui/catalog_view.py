@@ -10,6 +10,13 @@ from core.books import (
 )
 from core.circulation import borrow_book, get_member_borrow_eligibility
 from ui.components import load_ctk_image, make_button
+from core.circulation import (
+    borrow_book,
+    cancel_reservation,
+    get_book_reservation_info,
+    get_member_borrow_eligibility,
+    place_reservation,
+)
 
 
 class CatalogView(ctk.CTkFrame):
@@ -394,11 +401,11 @@ class CatalogView(ctk.CTkFrame):
         self.refresh_catalog()
         self._notify(message, level=level)
 
-    def _request_login_for_borrow(self, bookTitle):
+    def _request_login_for_borrow(self, bookTitle, actionWord="borrow"):
         if self.onRequireLogin:
             self.onRequireLogin(
-                promptTitle="Sign In to Borrow",
-                promptSubtitle=f"Sign in with your Member ID to borrow '{bookTitle}'.",
+                promptTitle=f"Sign In to {actionWord.capitalize()}",
+                promptSubtitle=f"Sign in with your Member ID to {actionWord} '{bookTitle}'.",
                 afterLoginPage="catalog",
             )
 
@@ -670,7 +677,7 @@ class BookDetailsDialog(ctk.CTkToplevel):
             text_color=theme.COLORS["text_muted"],
             anchor="w",
             justify="left",
-            wraplength=380,
+            wraplength=370,
         )
         self.actionNoteLabel.pack(side="left", fill="x", expand=True, padx=(0, 12))
 
@@ -683,22 +690,74 @@ class BookDetailsDialog(ctk.CTkToplevel):
             height=36,
         ).pack(side="right")
 
+        if self.currentUser and self.currentUser["role"] == "librarian":
+                    self.actionNoteLabel.configure(
+                        text="Librarian view — self-borrowing and reservations are for Member cards only."
+                    )
+                    return
+
+        memberId = self.currentUser["memberId"] if self.currentUser else None
+        resInfo = get_book_reservation_info(self.book["bookId"], memberId=memberId)
+
         if not self.book["isBorrowed"]:
             if self.currentUser is None:
-                self.actionNoteLabel.configure(
-                    text="Sign in with your Member ID to borrow this copy at the kiosk."
-                )
+                if resInfo["activeCount"] > 0:
+                    self.actionNoteLabel.configure(
+                        text="On hold for a reserved member. Sign in if you are next in line."
+                    )
+                else:
+                    self.actionNoteLabel.configure(
+                        text="Sign in with your Member ID to borrow this copy at the kiosk."
+                    )
                 make_button(
                     footer,
                     "Sign In to Borrow",
-                    self._handle_guest_borrow,
+                    lambda: self._handle_guest_action("borrow"),
                     variant="primary",
                     width=165,
                     height=36,
                 ).pack(side="right", padx=(0, 8))
-            else:
-                eligibility = get_member_borrow_eligibility(self.currentUser["memberId"])
-                if eligibility["canBorrow"]:
+                return
+
+            # Copy is on the shelf, but reserved by someone else first in queue
+            if resInfo["firstMemberId"] and resInfo["firstMemberId"] != memberId:
+                if resInfo["userReservation"] is not None:
+                    self.actionNoteLabel.configure(
+                        text=f"Held for #1 in queue. You are #{resInfo['userPosition']} in line.",
+                        text_color=theme.COLORS["warning"],
+                    )
+                    make_button(
+                        footer,
+                        "Cancel Hold",
+                        lambda rid=resInfo["userReservation"]["reservationId"]: self._handle_cancel_hold(rid),
+                        variant="outline",
+                        width=130,
+                        height=36,
+                    ).pack(side="right", padx=(0, 8))
+                else:
+                    self.actionNoteLabel.configure(
+                        text="Currently held for another member. You can join the waitlist.",
+                        text_color=theme.COLORS["warning"],
+                    )
+                    make_button(
+                        footer,
+                        "Join Waitlist",
+                        self._handle_reserve,
+                        variant="secondary",
+                        width=135,
+                        height=36,
+                    ).pack(side="right", padx=(0, 8))
+                return
+
+            eligibility = get_member_borrow_eligibility(memberId)
+            if eligibility["canBorrow"]:
+                if resInfo["firstMemberId"] == memberId:
+                    self.actionNoteLabel.configure(
+                        text="Your reserved copy is ready! Claim and check it out now.",
+                        text_color=theme.COLORS["success"],
+                    )
+                    btnText = "Claim & Borrow"
+                else:
                     self.actionNoteLabel.configure(
                         text=(
                             f"Borrowing as {self.currentUser['name']} "
@@ -706,39 +765,84 @@ class BookDetailsDialog(ctk.CTkToplevel):
                         ),
                         text_color=theme.COLORS["success"],
                     )
-                    make_button(
-                        footer,
-                        "Borrow Book",
-                        self._handle_borrow,
-                        variant="primary",
-                        width=145,
-                        height=36,
-                    ).pack(side="right", padx=(0, 8))
-                else:
-                    self.actionNoteLabel.configure(
-                        text=f"Cannot borrow: {eligibility['reasons'][0]}",
-                        text_color=theme.COLORS["danger"],
-                    )
-                    blockedBtn = make_button(
-                        footer,
-                        "Borrow Blocked",
-                        lambda: None,
-                        variant="secondary",
-                        width=145,
-                        height=36,
-                    )
-                    blockedBtn.configure(state="disabled")
-                    blockedBtn.pack(side="right", padx=(0, 8))
-        else:
-            self.actionNoteLabel.configure(
-                text="Checked out — reservation waitlist button plugs in next in Milestone 6."
-            )
+                    btnText = "Borrow Book"
 
-    def _handle_guest_borrow(self):
+                make_button(
+                    footer,
+                    btnText,
+                    self._handle_borrow,
+                    variant="primary",
+                    width=145,
+                    height=36,
+                ).pack(side="right", padx=(0, 8))
+            else:
+                self.actionNoteLabel.configure(
+                    text=f"Cannot borrow: {eligibility['reasons'][0]}",
+                    text_color=theme.COLORS["danger"],
+                )
+                blockedBtn = make_button(
+                    footer,
+                    "Borrow Blocked",
+                    lambda: None,
+                    variant="secondary",
+                    width=145,
+                    height=36,
+                )
+                blockedBtn.configure(state="disabled")
+                blockedBtn.pack(side="right", padx=(0, 8))
+        else:
+            # Book is currently checked out -> reservation flow
+            if self.currentUser is None:
+                self.actionNoteLabel.configure(
+                    text="Checked out. Sign in with your Member ID to reserve the next return."
+                )
+                make_button(
+                    footer,
+                    "Sign In to Reserve",
+                    lambda: self._handle_guest_action("reserve"),
+                    variant="secondary",
+                    width=165,
+                    height=36,
+                ).pack(side="right", padx=(0, 8))
+            elif resInfo["isCurrentBorrower"]:
+                self.actionNoteLabel.configure(
+                    text="You currently have this copy checked out.",
+                    text_color=theme.COLORS["accent"],
+                )
+            elif resInfo["userReservation"] is not None:
+                self.actionNoteLabel.configure(
+                    text=f"You are #{resInfo['userPosition']} in the reservation queue for this copy.",
+                    text_color=theme.COLORS["warning"],
+                )
+                make_button(
+                    footer,
+                    "Cancel Hold",
+                    lambda rid=resInfo["userReservation"]["reservationId"]: self._handle_cancel_hold(rid),
+                    variant="outline",
+                    width=130,
+                    height=36,
+                ).pack(side="right", padx=(0, 8))
+            else:
+                queueMsg = (
+                    "Checked out — no one is in the waitlist yet."
+                    if resInfo["activeCount"] == 0
+                    else f"Checked out — {resInfo['activeCount']} member(s) ahead in queue."
+                )
+                self.actionNoteLabel.configure(text=queueMsg)
+                make_button(
+                    footer,
+                    "Place Hold",
+                    self._handle_reserve,
+                    variant="primary",
+                    width=135,
+                    height=36,
+                ).pack(side="right", padx=(0, 8))
+
+    def _handle_guest_action(self, actionWord):
         title = self.book["title"]
         self.destroy()
         if self.onRequireLogin:
-            self.onRequireLogin(title)
+            self.onRequireLogin(title, actionWord)
 
     def _handle_borrow(self):
         ok, msg, _info = borrow_book(self.book["bookId"], self.currentUser["memberId"])
@@ -749,6 +853,30 @@ class BookDetailsDialog(ctk.CTkToplevel):
         self.destroy()
         if self.onBorrowComplete:
             self.onBorrowComplete(msg, level="success")
+
+    def _handle_reserve(self):
+        ok, msg = place_reservation(self.book["bookId"], self.currentUser["memberId"])
+        if not ok:
+            self.actionNoteLabel.configure(text=msg, text_color=theme.COLORS["danger"])
+            return
+
+        self.destroy()
+        if self.onBorrowComplete:
+            self.onBorrowComplete(msg, level="success")
+
+    def _handle_cancel_hold(self, reservationId):
+        ok, msg = cancel_reservation(
+            reservationId,
+            actingMemberId=self.currentUser["memberId"],
+            isLibrarian=(self.currentUser["role"] == "librarian"),
+        )
+        if not ok:
+            self.actionNoteLabel.configure(text=msg, text_color=theme.COLORS["danger"])
+            return
+
+        self.destroy()
+        if self.onBorrowComplete:
+            self.onBorrowComplete(msg, level="info")
 
     def _load_cover_async(self):
         bookId = self.book["bookId"]
