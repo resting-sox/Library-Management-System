@@ -9,7 +9,7 @@ The app has two modes:
 
 ## Why I Built Dewey
 
-I was reading the 12th book of A Series of Unfortunate Events (The Penultimate Peril) when I learned about the Dewey Decimal System. I was like Woaahhh this is insane how detailed these categories are and i kept thinking and comparing to how the school library system and book arrangements work.
+I was reading the 12th book of A Series of Unfortunate Events (The Penultimate Peril) when I learned about the Dewey Decimal System. I was like Woaahhh this is insane how detailed these categories are and I kept thinking and comparing to how the school library system and book arrangements work.
 
 Around the same time, my school computer project was due, so I decided to make a library management system. It started out very small. Then I saw Hack Club's BattleTown program and decided to turn it into something fully fledged. I tried building it as a website, but about 10% of the way in I realized that might not be my thing, so I switched to desktop software.
 
