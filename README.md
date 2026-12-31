@@ -80,7 +80,7 @@ The **AD BREAK** card is at the bottom of the left sidebar. **Next →** cycles 
 
 Open **Library Quiz** from the left sidebar (no sign-in needed), pick 5, 8 or 10 questions and click **Start Quiz Show**.
 
-Some questions are built from the books in your `library.db` (author, genre, publish year and decoding the `AABB` part of a Book ID), mixed with built-in library and literature trivia. There's a progress bar, a live score and streak counter, an explanation after each answer, and a final summary with your rank and a recap of every answer.
+Some questions are built from the books in `library.db` (author, genre, publish year and decoding the `AABB` part of a Book ID), mixed with built-in library and literature trivia. There's a progress bar, a live score and streak counter, an explanation after each answer, and a final summary with your rank and a recap of every answer.
 
 ## How to Run Dewey
 
