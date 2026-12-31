@@ -211,7 +211,7 @@ class LibrarianBooksView(ctk.CTkFrame):
     def _render_row(self, book, rowIndex):
         rowBg = theme.COLORS["bg_surface"] if rowIndex % 2 == 0 else theme.COLORS["bg_subtle"]
 
-        row = ctk.CTkFrame(self.tableScroll, fg_color=rowBg, corner_radius=6)
+        row = ctk.CTkFrame(self.tableScroll, fg_color=rowBg, corner_radius=6, height=1)
         row.pack(fill="x", pady=2)
         self._configure_columns(row)
 
@@ -223,7 +223,7 @@ class LibrarianBooksView(ctk.CTkFrame):
             anchor="w",
         ).grid(row=0, column=0, sticky="ew", padx=8, pady=10)
 
-        titleCell = ctk.CTkFrame(row, fg_color="transparent")
+        titleCell = ctk.CTkFrame(row, fg_color="transparent", height=1)
         titleCell.grid(row=0, column=1, sticky="ew", padx=8, pady=8)
 
         ctk.CTkLabel(
@@ -236,28 +236,29 @@ class LibrarianBooksView(ctk.CTkFrame):
             justify="left",
         ).pack(anchor="w")
 
-        tagRow = ctk.CTkFrame(titleCell, fg_color="transparent")
-        tagRow.pack(anchor="w", pady=(3, 0))
+        if book["totalCopies"] > 1 or book["isProtected"]:
+            tagRow = ctk.CTkFrame(titleCell, fg_color="transparent", height=1)
+            tagRow.pack(anchor="w", pady=(3, 0))
 
-        if book["totalCopies"] > 1:
-            ctk.CTkLabel(
-                tagRow,
-                text=f" Copy {book['copyIndex']} of {book['totalCopies']} ",
-                font=theme.get_font("small", "bold"),
-                fg_color=theme.COLORS["secondary"],
-                text_color=theme.COLORS["secondary_text"],
-                corner_radius=6,
-            ).pack(side="left", padx=(0, 6))
+            if book["totalCopies"] > 1:
+                ctk.CTkLabel(
+                    tagRow,
+                    text=f" Copy {book['copyIndex']} of {book['totalCopies']} ",
+                    font=theme.get_font("small", "bold"),
+                    fg_color=theme.COLORS["secondary"],
+                    text_color=theme.COLORS["secondary_text"],
+                    corner_radius=6,
+                ).pack(side="left", padx=(0, 6))
 
-        if book["isProtected"]:
-            ctk.CTkLabel(
-                tagRow,
-                text=" Demo Protected ",
-                font=theme.get_font("small", "bold"),
-                fg_color=theme.COLORS["bg_sidebar"],
-                text_color=theme.COLORS["text_muted"],
-                corner_radius=6,
-            ).pack(side="left")
+            if book["isProtected"]:
+                ctk.CTkLabel(
+                    tagRow,
+                    text=" Demo Protected ",
+                    font=theme.get_font("small", "bold"),
+                    fg_color=theme.COLORS["bg_sidebar"],
+                    text_color=theme.COLORS["text_muted"],
+                    corner_radius=6,
+                ).pack(side="left")
 
         ctk.CTkLabel(
             row,
@@ -287,7 +288,7 @@ class LibrarianBooksView(ctk.CTkFrame):
             statusText = "Checked Out"
             pillBg, pillFg = theme.COLORS["warning_bg"], theme.COLORS["warning"]
 
-        statusHolder = ctk.CTkFrame(row, fg_color="transparent")
+        statusHolder = ctk.CTkFrame(row, fg_color="transparent", height=1)
         statusHolder.grid(row=0, column=4, padx=6, pady=8)
 
         ctk.CTkLabel(
@@ -300,7 +301,7 @@ class LibrarianBooksView(ctk.CTkFrame):
             height=24,
         ).pack()
 
-        actions = ctk.CTkFrame(row, fg_color="transparent")
+        actions = ctk.CTkFrame(row, fg_color="transparent", height=1)
         actions.grid(row=0, column=5, padx=8, pady=8)
 
         make_button(
@@ -541,8 +542,7 @@ class BookFormDialog(ctk.CTkToplevel):
         )
         self.lookupStatusLabel.pack(fill="x", padx=12, pady=(0, 6))
 
-        self.resultsContainer = ctk.CTkFrame(box, fg_color="transparent")
-        self.resultsContainer.pack(fill="x", padx=12, pady=(0, 8))
+        self.resultsContainer = ctk.CTkFrame(box, fg_color="transparent", height=1)
 
     def _build_fields(self, isEdit):
         form = ctk.CTkFrame(self.scrollBody, fg_color="transparent")
@@ -766,6 +766,11 @@ class BookFormDialog(ctk.CTkToplevel):
     # ------------------------------------------------------------------
     # Open Library Lookup (Threaded so window never freezes)
     # ------------------------------------------------------------------
+    def _clear_lookup_results(self):
+        for child in self.resultsContainer.winfo_children():
+            child.destroy()
+        self.resultsContainer.pack_forget()
+
     def handle_lookup(self):
         query = self.lookupEntry.get().strip()
         if not query:
@@ -778,8 +783,7 @@ class BookFormDialog(ctk.CTkToplevel):
         self.lookupStatusLabel.configure(
             text="Searching Open Library...", text_color=theme.COLORS["text_muted"]
         )
-        for child in self.resultsContainer.winfo_children():
-            child.destroy()
+        self._clear_lookup_results()
 
         def worker():
             ok, results, errMsg = lookup_open_library(query)
@@ -810,6 +814,7 @@ class BookFormDialog(ctk.CTkToplevel):
             text_color=theme.COLORS["success"],
         )
 
+        self.resultsContainer.pack(fill="x", padx=12, pady=(0, 8))
         for item in results:
             yearPart = f" ({item['publishYear']})" if item["publishYear"] else ""
             authorPart = f" — {item['author']}" if item["author"] else ""
@@ -851,8 +856,7 @@ class BookFormDialog(ctk.CTkToplevel):
         if item["coverUrl"]:
             self._set_entry(self.coverEntry, item["coverUrl"])
 
-        for child in self.resultsContainer.winfo_children():
-            child.destroy()
+        self._clear_lookup_results()
 
         self.lookupStatusLabel.configure(
             text=f"Auto-filled '{item['title']}'. Fetching synopsis...",
