@@ -32,7 +32,11 @@ def _load_pil_safe(path):
     if not path:
         return None
     if not os.path.isabs(path):
-        path = os.path.join(theme.get_app_dir(), path)
+        candidates = [
+            os.path.join(theme.get_resource_dir(), path),
+            os.path.join(theme.get_app_dir(), path),
+        ]
+        path = next((p for p in candidates if os.path.exists(p)), candidates[0])
     if not os.path.exists(path):
         return None
     try:
@@ -77,7 +81,7 @@ def _load_cover_font(pixelSize, bold=True):
         return _FONT_CACHE[key]
 
     candidates = []
-    fontsDir = os.path.join(theme.get_app_dir(), "assets", "fonts")
+    fontsDir = os.path.join(theme.get_resource_dir(), "assets", "fonts")
     if os.path.isdir(fontsDir):
         for rootDir, _dirs, files in os.walk(fontsDir):
             for name in sorted(files):
@@ -90,12 +94,14 @@ def _load_cover_font(pixelSize, bold=True):
 
     if bold:
         candidates.extend([
+            r"C:\Windows\Fonts\constanb.ttf",
             r"C:\Windows\Fonts\georgiab.ttf",
             r"C:\Windows\Fonts\timesbd.ttf",
             r"C:\Windows\Fonts\courbd.ttf",
         ])
     else:
         candidates.extend([
+            r"C:\Windows\Fonts\constan.ttf",
             r"C:\Windows\Fonts\georgia.ttf",
             r"C:\Windows\Fonts\times.ttf",
             r"C:\Windows\Fonts\cour.ttf",

@@ -1,6 +1,6 @@
 import os
 import customtkinter as ctk
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageFont
 import theme
 
 
@@ -63,7 +63,7 @@ def _load_fallback_font(pixelSize):
         return _FONT_CACHE[pixelSize]
 
     candidates = []
-    fontsDir = os.path.join(theme.get_app_dir(), "assets", "fonts")
+    fontsDir = os.path.join(theme.get_resource_dir(), "assets", "fonts")
     if os.path.isdir(fontsDir):
         for rootDir, _dirs, files in os.walk(fontsDir):
             for name in sorted(files):
@@ -76,6 +76,7 @@ def _load_fallback_font(pixelSize):
                         candidates.append(fullPath)
 
     candidates.extend([
+        r"C:\Windows\Fonts\constanb.ttf",
         r"C:\Windows\Fonts\georgiab.ttf",
         r"C:\Windows\Fonts\courbd.ttf",
         r"C:\Windows\Fonts\timesbd.ttf",
@@ -234,57 +235,6 @@ def build_cutout_ctk_image(
         dark_image=composite,
         size=(logicalW, logicalH),
     )
-
-
-class CutoutTitleLabel(ctk.CTkLabel):
-    def __init__(
-        self,
-        parent,
-        text,
-        letterHeight=30,
-        letterGap=3,
-        wordGap=14,
-        maxWidth=470,
-        tiltFallbacks=True,
-        **kwargs,
-    ):
-        self._basePil, self._logicalW, self._logicalH = build_cutout_pil_image(
-            text=text,
-            letterHeight=letterHeight,
-            letterGap=letterGap,
-            wordGap=wordGap,
-            maxWidth=maxWidth,
-            tiltFallbacks=tiltFallbacks,
-        )
-        self._boundPhoto = None
-        self._scaledSize = None
-        super().__init__(
-            parent,
-            text="",
-            image=None,
-            fg_color="transparent",
-            **kwargs,
-        )
-        self._update_image()
-
-    def _update_image(self):
-        if not hasattr(self, "_label"):
-            return
-        if not hasattr(self, "_basePil") or self._basePil is None:
-            super()._update_image()
-            return
-
-        scaling = self._get_widget_scaling()
-        targetW = max(1, int(round(self._logicalW * scaling)))
-        targetH = max(1, int(round(self._logicalH * scaling)))
-        newSize = (targetW, targetH)
-
-        if self._boundPhoto is None or self._scaledSize != newSize:
-            resized = self._basePil.resize(newSize, Image.Resampling.LANCZOS)
-            self._boundPhoto = ImageTk.PhotoImage(resized, master=self._label)
-            self._scaledSize = newSize
-
-        self._label.configure(image=self._boundPhoto)
 
 
 class CutoutTitleLabel(ctk.CTkLabel):
