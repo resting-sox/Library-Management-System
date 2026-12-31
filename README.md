@@ -73,11 +73,11 @@ Members are numbered from `MEM001` and librarians from `LIB001`, assigned automa
 
 ## Hack Club Battle Town Quests
 
-### 1. Ad Break (+5%)
+### 1. Ad Break
 
 The **AD BREAK** card is at the bottom of the left sidebar. **Next →** cycles through 4 made-up library products: *Shush-O-Matic 3000*, *Eau de 1894 Dust Spray*, *PageTurn™ Pro Turbo* and *ExcuseBot Pocket Ed.* Click **View Ridiculous Ad** for the full spoof listing, with silly specs, fake reviews and a joke checkout button. A random spoof ad also pops up every time someone logs in or logs out.
 
-### 2. Library Quiz Show (+15%)
+### 2. Library Quiz Show
 
 Open **Library Quiz** from the left sidebar (no sign-in needed), pick 5, 8 or 10 questions and click **Start Quiz Show**.
 
