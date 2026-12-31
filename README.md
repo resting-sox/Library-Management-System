@@ -92,7 +92,7 @@ To be transparent about how Dewey was built:
 
 ## How to Run Dewey
 
-- itch.io: [Click Here to Download from itch.io]{https://resting-sox.itch.io/dewey}
+- itch.io: [Click Here to Download from itch.io](https://resting-sox.itch.io/dewey)
 
 1. Download `Dewey-Windows.zip` and extract it.
 2. Double-click `Dewey.exe` in the extracted folder.
