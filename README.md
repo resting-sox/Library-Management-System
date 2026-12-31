@@ -19,7 +19,7 @@ I wouldn't call this the best thing in the world, or even my greatest project, b
 
 If there's no `library.db` when Dewey starts, the First-Run Setup Wizard opens with two options.
 
-### Option A: Launch Demo Library (fastest way to test everything)
+### Option 1: Launch Demo Library (fastest way to test everything)
 
 Click **Launch Demo Library** to load sample data:
 
@@ -33,7 +33,7 @@ Click **Launch Demo Library** to load sample data:
 | Member (good standing) | `MEM001` | `member123` | Borrow an available book, place or cancel a hold on a checked-out book, look through the My Account tabs. |
 | Member (overdue) | `MEM002` | `member123` | Try to borrow a book and you'll be blocked for being overdue. Return *1984* as `LIB001` to create an unpaid fine, see that it blocks borrowing too, then mark it paid. |
 
-### Option B: Set Up a Fresh Library
+### Option 2: Set Up a Fresh Library
 
 Click **Set Up a New Library** to choose your own library name, currency (`$`, `₹`, `€`, `£`), loan window, borrow limit, daily fine rate, idle auto-logout timer and Head Librarian (`LIB001`) account.
 
@@ -64,7 +64,7 @@ Members are numbered from `MEM001` and librarians from `LIB001`, assigned automa
 
 ## Features
 
-- **Bookshelf catalog & search.** The Book Catalog displays books facing forward on wooden shelves with their covers (cached locally for offline use, with vintage hardcover fallbacks if a book has no cover), while all management and account views stay as tables. Hovering over a book pops its cover forward and shows a short description box next to the cursor after 2 seconds; clicking opens the Book Details window. Results update as you type—searching title, author, Book ID, genre and ISBN—with filters for genre, language and status, sorting, and Copy Count badges (`Copy 1 of 2`).
+- **Bookshelf catalog & search.** The Book Catalog shows books cover-out on wooden shelves, with covers cached for offline use and a vintage hardcover fallback. Hover to see a description, or click for Book Details. Live search covers title, author, Book ID, genre and ISBN, with filters, sorting and copy badges (Copy 1 of 2). Management and account views use tables.
 - **Book management.** Add 1–20 copies at once, with a live preview of the `AABB` prefix. Look up a book by ISBN or title through the Open Library API to fill in its details, synopsis and cover. Editing a book doesn't change its ID. You can't remove a book that's checked out, reserved or demo-protected.
 - **Circulation.** Members borrow books themselves, but not if they've hit the borrow limit, have something overdue or owe a fine. Only librarians can return or renew. Late fines are calculated on return. A loan can't be renewed if it's overdue, out of renewals or reserved. Reservations are queued, and the librarian gets an alert when a held book comes back.
 - **Renewing and reserving.** Renewing a book adds 7 more days to the loan, and by default you can only do this once. Reserving is for a book someone else has borrowed: when it's returned, only the person who reserved it can take it.
