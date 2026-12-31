@@ -11,6 +11,7 @@ from ui.librarian_settings import LibrarianSettingsView
 from ui.quiz_view import QuizView
 from ui.ad_widget import FakeAdDialog, SidebarAdCard, pick_random_ad
 from ui.cutout_text import CutoutTitleLabel
+from ui.alert_dialogs import AlertPopupDialog, IdleLogoutCountdownDialog
 
 
 class AppWindow(ctk.CTkFrame):
@@ -22,6 +23,8 @@ class AppWindow(ctk.CTkFrame):
         self.activePageKey = "librarian_desk" if (initialUser and initialUser["role"] == "librarian") else "catalog"
         self.openDialogs = []
         self.navButtons = {}
+        self.activeAutoAlert = None
+        self.idleWarningDialog = None
 
         # Idle auto-logout tracking
         self.lastActivityTime = time.monotonic()
@@ -70,21 +73,47 @@ class AppWindow(ctk.CTkFrame):
         self.navigate(self.activePageKey)
 
         if welcomeMessage:
-            self.toast.show(welcomeMessage, level="success", durationMs=6500)
+            self.after(
+                250,
+                lambda msg=welcomeMessage: self.show_alert(
+                    msg,
+                    level="success",
+                    title="Welcome to Dewey",
+                    persistent=False,
+                    durationMs=5000,
+                ),
+            )
 
         self._schedule_idle_check()
 
     # ------------------------------------------------------------------
-    # Activity & Idle Auto-Logout
+    # Activity & Idle Auto-Logout (with Live Countdown Popup)
     # ------------------------------------------------------------------
     def _bind_activity_listeners(self):
         for eventName in ("<Motion>", "<KeyPress>", "<ButtonPress>", "<MouseWheel>"):
             self.rootWindow.bind_all(eventName, self.reset_idle_timer, add="+")
 
     def reset_idle_timer(self, _event=None):
+        # Ignore background mouse jitter while the countdown popup is actively visible
+        if self.idleWarningDialog is not None and self.idleWarningDialog.winfo_exists():
+            return
         self.lastActivityTime = time.monotonic()
         if hasattr(self, "idleStatusLabel") and self.idleStatusLabel.winfo_exists():
             self.idleStatusLabel.configure(text="")
+
+    def _stay_signed_in_from_popup(self):
+        self.idleWarningDialog = None
+        self.lastActivityTime = time.monotonic()
+        if hasattr(self, "idleStatusLabel") and self.idleStatusLabel.winfo_exists():
+            self.idleStatusLabel.configure(text="")
+
+    def _close_idle_warning_dialog(self):
+        if self.idleWarningDialog is not None:
+            try:
+                self.idleWarningDialog.close_safely()
+            except Exception:
+                pass
+            self.idleWarningDialog = None
 
     def _schedule_idle_check(self):
         if self.winfo_exists():
@@ -96,15 +125,106 @@ class AppWindow(ctk.CTkFrame):
 
         if self.currentUser is not None:
             idleLimit = max(15, int(self.settings.get("idleTimeoutSec", 60)))
+            warnWindow = 15 if idleLimit >= 20 else max(5, idleLimit // 2)
             elapsed = time.monotonic() - self.lastActivityTime
             remaining = int(idleLimit - elapsed)
 
             if remaining <= 0:
-                self.logout_user(reason="Session timed out due to inactivity. Returned to Kiosk Mode.")
-            elif remaining <= 15 and hasattr(self, "idleStatusLabel") and self.idleStatusLabel.winfo_exists():
-                self.idleStatusLabel.configure(text=f"Auto-logout in {remaining}s")
+                self._close_idle_warning_dialog()
+                self.logout_user(
+                    reason="Session timed out due to inactivity. Returned to Kiosk Mode.",
+                )
+            elif remaining <= warnWindow:
+                if hasattr(self, "idleStatusLabel") and self.idleStatusLabel.winfo_exists():
+                    self.idleStatusLabel.configure(text=f"Auto-logout in {remaining}s")
+
+                if self.idleWarningDialog is None or not self.idleWarningDialog.winfo_exists():
+                    self.idleWarningDialog = IdleLogoutCountdownDialog(
+                        self.rootWindow,
+                        userName=self.currentUser["name"],
+                        memberId=self.currentUser["memberId"],
+                        remainingSec=remaining,
+                        totalWarnSec=warnWindow,
+                        onStaySignedIn=self._stay_signed_in_from_popup,
+                        onLogoutNow=lambda: self.logout_user("You have been logged out."),
+                    )
+                else:
+                    self.idleWarningDialog.update_countdown(remaining, warnWindow)
+        else:
+            self._close_idle_warning_dialog()
 
         self._schedule_idle_check()
+
+    # ------------------------------------------------------------------
+    # Centralized Popup Alerts (Auto-Dismiss vs. Must-Close)
+    # ------------------------------------------------------------------
+    def show_alert(
+        self,
+        message,
+        level="info",
+        title=None,
+        details=None,
+        persistent=None,
+        durationMs=3800,
+        buttonText=None,
+    ):
+        if not self.winfo_exists():
+            return
+
+        lowMsg = (message or "").lower()
+
+        # Auto-classify hold/fine/error alerts as persistent unless explicitly overridden
+        if persistent is None:
+            isCriticalText = any(
+                key in lowMsg
+                for key in ("hold alert", "unpaid fine", "overdue fine", "late fine", "fine of")
+            )
+            persistent = isCriticalText or level in ("danger", "hold", "fine")
+
+        if not title:
+            if "hold alert" in lowMsg or level == "hold":
+                title = "Reservation Hold Alert"
+                level = "hold"
+            elif any(k in lowMsg for k in ("unpaid fine", "overdue fine", "late fine", "fine of")) or level == "fine":
+                title = "Overdue Fine Alert"
+                level = "fine"
+            elif "renew" in lowMsg:
+                title = "Book Renewed" if level == "success" else "Renewal Notice"
+            elif "borrow" in lowMsg and level == "success":
+                title = "Book Checked Out"
+            elif "return" in lowMsg and level == "success":
+                title = "Book Returned"
+            elif level == "success":
+                title = "Success"
+            elif level == "warning":
+                title = "Notice"
+            elif level == "danger":
+                title = "Action Blocked"
+            else:
+                title = "Library Notice"
+
+        # Replace any previous auto-dismiss popup so rapid clicks never stack
+        if not persistent and self.activeAutoAlert is not None:
+            try:
+                if self.activeAutoAlert.winfo_exists():
+                    self.activeAutoAlert._close()
+            except Exception:
+                pass
+            self.activeAutoAlert = None
+
+        dialog = AlertPopupDialog(
+            self.rootWindow,
+            title=title,
+            message=message,
+            level=level,
+            details=details,
+            persistent=persistent,
+            autoCloseMs=durationMs,
+            buttonText=buttonText,
+        )
+        if not persistent:
+            self.activeAutoAlert = dialog
+        self._track_dialog(dialog)
 
     # ------------------------------------------------------------------
     # Top Bar & Sidebar Rendering
@@ -225,11 +345,6 @@ class AppWindow(ctk.CTkFrame):
             ctk.CTkFrame(topSection, height=1, fg_color=theme.COLORS["border"]).pack(
                 fill="x", padx=6, pady=14
             )
-
-        if self.currentUser and self.currentUser["role"] == "librarian":
-            ctk.CTkFrame(topSection, height=1, fg_color=theme.COLORS["border"]).pack(
-                fill="x", padx=6, pady=14
-            )
             ctk.CTkLabel(
                 topSection,
                 text="LIBRARIAN DESK",
@@ -347,20 +462,25 @@ class AppWindow(ctk.CTkFrame):
             self.currentUser = userDict
             self.reset_idle_timer()
             self.refresh_chrome()
-            self.toast.show(
-                f"Member card {userDict['memberId']} created and signed in!",
-                level="success",
-            )
             self.navigate("account")
+            self.show_alert(
+                f"Member card {userDict['memberId']} created and signed in! Save your ID for future visits.",
+                level="success",
+                title="Member Card Created",
+                persistent=True,
+                buttonText="Got It — Continue",
+            )
 
         dialog = SignupDialog(self.rootWindow, onSignupSuccess=handle_success)
         self._track_dialog(dialog)
 
     def logout_user(self, reason="You have been logged out."):
+        self._close_idle_warning_dialog()
         for dialog in list(self.openDialogs):
             if dialog.winfo_exists():
                 dialog.destroy()
         self.openDialogs.clear()
+        self.activeAutoAlert = None
 
         self.currentUser = None
         self.activePageKey = "catalog"
@@ -376,7 +496,7 @@ class AppWindow(ctk.CTkFrame):
 
     def handle_settings_saved(self, message):
         self.refresh_chrome()
-        self.toast.show(message, level="success")
+        self.show_alert(message, level="success", title="Settings Saved", persistent=False)
 
     def show_random_ad_popup(self, headerNote=None):
         if not self.winfo_exists():
@@ -391,10 +511,9 @@ class AppWindow(ctk.CTkFrame):
         self._track_dialog(dialog)
 
     # ------------------------------------------------------------------
-    # Navigation & Milestone 2 Views
+    # Navigation
     # ------------------------------------------------------------------
     def navigate(self, pageKey):
-        # Protect account & librarian routes
         if pageKey == "account" and self.currentUser is None:
             self.open_login_dialog(
                 promptTitle="Sign In for My Account",
@@ -405,7 +524,12 @@ class AppWindow(ctk.CTkFrame):
 
         if pageKey.startswith("librarian_"):
             if self.currentUser is None or self.currentUser["role"] != "librarian":
-                self.toast.show("Librarian permissions are required to access that section.", level="danger")
+                self.show_alert(
+                    "Librarian permissions are required to access that section.",
+                    level="danger",
+                    title="Librarian Access Only",
+                    persistent=True,
+                )
                 return
 
         self.activePageKey = pageKey
@@ -419,7 +543,7 @@ class AppWindow(ctk.CTkFrame):
                 self.pageContainer,
                 currentUser=self.currentUser,
                 settings=self.settings,
-                onNotify=self.toast.show,
+                onNotify=self.show_alert,
                 onRequireLogin=self.open_login_dialog,
                 onTrackDialog=self._track_dialog,
             )
@@ -428,7 +552,7 @@ class AppWindow(ctk.CTkFrame):
             accountScreen = AccountView(
                 self.pageContainer,
                 currentUser=self.currentUser,
-                onNotify=self.toast.show,
+                onNotify=self.show_alert,
                 onTrackDialog=self._track_dialog,
             )
             accountScreen.pack(fill="both", expand=True)
@@ -442,14 +566,14 @@ class AppWindow(ctk.CTkFrame):
         elif pageKey == "librarian_desk":
             deskScreen = LibrarianDeskView(
                 self.pageContainer,
-                onNotify=self.toast.show,
+                onNotify=self.show_alert,
                 onTrackDialog=self._track_dialog,
             )
             deskScreen.pack(fill="both", expand=True)
         elif pageKey == "librarian_books":
             booksScreen = LibrarianBooksView(
                 self.pageContainer,
-                onNotify=self.toast.show,
+                onNotify=self.show_alert,
                 onTrackDialog=self._track_dialog,
             )
             booksScreen.pack(fill="both", expand=True)
@@ -457,149 +581,7 @@ class AppWindow(ctk.CTkFrame):
             settingsScreen = LibrarianSettingsView(
                 self.pageContainer,
                 onSettingsSaved=self.handle_settings_saved,
-                onNotify=self.toast.show,
+                onNotify=self.show_alert,
                 onTrackDialog=self._track_dialog,
             )
             settingsScreen.pack(fill="both", expand=True)
-
-    def _render_account_overview(self):
-        card = ctk.CTkFrame(
-            self.pageContainer,
-            fg_color=theme.COLORS["bg_surface"],
-            border_color=theme.COLORS["border"],
-            border_width=theme.LAYOUT["border_width"],
-            corner_radius=theme.LAYOUT["corner_radius"],
-        )
-        card.pack(fill="x", pady=(0, 14))
-
-        ctk.CTkLabel(
-            card,
-            text=self.currentUser["name"],
-            font=theme.get_font("title", "bold"),
-            text_color=theme.COLORS["text_main"],
-            anchor="w",
-        ).pack(fill="x", padx=22, pady=(20, 4))
-
-        infoText = (
-            f"Account ID: {self.currentUser['memberId']}    |    "
-            f"Role: {self.currentUser['role'].capitalize()}    |    "
-            f"Member Since: {self.currentUser['joinDate']}"
-        )
-        ctk.CTkLabel(
-            card,
-            text=infoText,
-            font=theme.get_font("body"),
-            text_color=theme.COLORS["text_muted"],
-            anchor="w",
-        ).pack(fill="x", padx=22, pady=(0, 18))
-
-        noteCard = ctk.CTkFrame(
-            self.pageContainer,
-            fg_color=theme.COLORS["bg_surface"],
-            border_color=theme.COLORS["border"],
-            border_width=theme.LAYOUT["border_width"],
-            corner_radius=theme.LAYOUT["corner_radius"],
-        )
-        noteCard.pack(fill="both", expand=True)
-
-        ctk.CTkLabel(
-            noteCard,
-            text="Loans, Fines & Reservations",
-            font=theme.get_font("heading", "bold"),
-            text_color=theme.COLORS["text_main"],
-            anchor="w",
-        ).pack(fill="x", padx=22, pady=(18, 6))
-
-        ctk.CTkLabel(
-            noteCard,
-            text=(
-                f"Active borrow limit: {self.settings['maxBorrowLimit']} books  •  "
-                f"Loan window: {self.settings['loanDays']} days  •  "
-                f"Late fine: {self.settings['currencySymbol']}{self.settings['finePerDay']:.2f}/day\n\n"
-                "Your active borrowed books, overdue status, unpaid fines, and reservation queue "
-                "will appear right here once Milestones 5 & 6 are wired in."
-            ),
-            font=theme.get_font("body"),
-            text_color=theme.COLORS["text_muted"],
-            justify="left",
-            anchor="w",
-        ).pack(fill="x", padx=22, pady=(0, 20))
-
-    def _render_milestone_placeholder(self, pageKey):
-        conn = get_db_connection()
-        try:
-            bookCount = conn.execute("SELECT COUNT(*) AS count FROM books").fetchone()["count"]
-            availableCount = conn.execute(
-                "SELECT COUNT(*) AS count FROM books WHERE isBorrowed = 0"
-            ).fetchone()["count"]
-            memberCount = conn.execute(
-                "SELECT COUNT(*) AS count FROM members WHERE role = 'member'"
-            ).fetchone()["count"]
-        finally:
-            conn.close()
-
-        copyMap = {
-            "catalog": (
-                "Kiosk Book Catalog",
-                f"{bookCount} books indexed  •  {availableCount} currently available on the shelves.",
-                "Milestone 3 plugs the live searchable catalog table, filters, copy-count badges, and Book Details modal right into this screen.",
-            ),
-            "librarian_desk": (
-                "Librarian Circulation & Fines Desk",
-                f"{bookCount - availableCount} books currently checked out across {memberCount} registered members.",
-                "Milestone 5 plugs book returns, librarian-only renewals, unpaid fine tick-offs, and reservation hold alerts into this screen.",
-            ),
-            "librarian_books": (
-                "Manage Library Books",
-                f"{bookCount} catalog records active in library.db.",
-                "Milestone 4 plugs Register Book (7-digit AABBCCC IDs + Open Library auto-fill), Edit Book, and Safe Remove Book into this screen.",
-            ),
-            "librarian_settings": (
-                "Library Settings & Member Directory",
-                (
-                    f"Library: {self.settings['libraryName']}  •  "
-                    f"Loan: {self.settings['loanDays']} days  •  "
-                    f"Limit: {self.settings['maxBorrowLimit']} books  •  "
-                    f"Fine: {self.settings['currencySymbol']}{self.settings['finePerDay']:.2f}/day  •  "
-                    f"Idle Logout: {self.settings['idleTimeoutSec']}s"
-                ),
-                "Milestone 6 plugs live rule editing, self-signup toggles, and member directory controls into this screen.",
-            ),
-        }
-
-        heading, subtitle, note = copyMap[pageKey]
-
-        card = ctk.CTkFrame(
-            self.pageContainer,
-            fg_color=theme.COLORS["bg_surface"],
-            border_color=theme.COLORS["border"],
-            border_width=theme.LAYOUT["border_width"],
-            corner_radius=theme.LAYOUT["corner_radius"],
-        )
-        card.pack(fill="both", expand=True)
-
-        ctk.CTkLabel(
-            card,
-            text=heading,
-            font=theme.get_font("title", "bold"),
-            text_color=theme.COLORS["text_main"],
-            anchor="w",
-        ).pack(fill="x", padx=24, pady=(24, 6))
-
-        ctk.CTkLabel(
-            card,
-            text=subtitle,
-            font=theme.get_font("subheading"),
-            text_color=theme.COLORS["accent"],
-            anchor="w",
-        ).pack(fill="x", padx=24, pady=(0, 14))
-
-        ctk.CTkLabel(
-            card,
-            text=note,
-            font=theme.get_font("body"),
-            text_color=theme.COLORS["text_muted"],
-            justify="left",
-            anchor="w",
-            wraplength=700,
-        ).pack(fill="x", padx=24)

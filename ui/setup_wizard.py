@@ -482,14 +482,17 @@ class SetupWizard(ctk.CTkFrame):
 
         # 4. Bottom-middle: larger white torn-paper prompts + greenish buttons
         remainingH = max(160, (innerY + innerH) - plaqueBottom)
-        btnW = min(255, max(195, int(innerW * 0.29)))
-        btnH = min(56, max(44, int(remainingH * 0.24)))
+        # Taller buttons (was ~44–56px)
+        btnH = min(74, max(58, int(innerH * 0.11)))
 
-        promptFontSize = 13 if innerW >= 700 else 11
-        promptLineGap = 8 if innerW >= 700 else 5
+        # Wider buttons (was ~220–260px)
+        btnW = min(320, max(240, int(innerW * 0.88)))
+
+        promptFontSize = 15 if innerW >= 700 else 12
+        promptLineGap = int(promptFontSize * 0.65)
+        estPromptH = int(promptFontSize * 5.8)
         promptPadX = 34 if innerW >= 700 else 22
         promptPadY = 20 if innerW >= 700 else 14
-        estPromptH = 82 if innerW >= 700 else 66
         gapAboveButton = 28
 
         btnCy = min(
@@ -682,7 +685,6 @@ class SetupWizard(ctk.CTkFrame):
     def _draw_green_button(self, cx, cy, bw, bh, label, tag, command):
         fontFamily = theme.FONTS["body_family"]
         fontSize = max(14, int(bh * 0.28))
-
         isDarkBg = getattr(theme, "ACTIVE_WALLPAPER", "light_brown") == "dark_green"
         normalFill = "#275A3D" if isDarkBg else "#245238"
         hoverFill = "#33734F"

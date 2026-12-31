@@ -26,7 +26,6 @@ class LibrarianDeskView(ctk.CTkFrame):
         self.overdueOnlyVar = ctk.BooleanVar(value=False)
 
         self._build_header()
-        self._build_hold_alert_banner()
         self._build_summary_strip()
         self._build_controls_bar()
         self._build_list_shell()
@@ -34,9 +33,9 @@ class LibrarianDeskView(ctk.CTkFrame):
         self.searchVar.trace_add("write", self._on_search_change)
         self.refresh_all()
 
-    def _notify(self, message, level="info"):
+    def _notify(self, message, level="info", **kwargs):
         if self.onNotify:
-            self.onNotify(message, level=level)
+            self.onNotify(message, level=level, **kwargs)
 
     def _build_header(self):
         header = ctk.CTkFrame(self, fg_color="transparent")
@@ -68,44 +67,6 @@ class LibrarianDeskView(ctk.CTkFrame):
             variant="outline",
             height=34,
         ).pack(side="right", anchor="s")
-
-    def _build_hold_alert_banner(self):
-        # Shown immediately after returning a book that has an active reservation hold
-        self.holdBanner = ctk.CTkFrame(
-            self,
-            fg_color=theme.COLORS["warning_bg"],
-            border_color=theme.COLORS["warning"],
-            border_width=theme.LAYOUT["border_width"],
-            corner_radius=theme.LAYOUT["corner_radius"],
-        )
-        self.holdBannerLabel = ctk.CTkLabel(
-            self.holdBanner,
-            text="",
-            font=theme.get_font("body", "bold"),
-            text_color=theme.COLORS["warning"],
-            anchor="w",
-            justify="left",
-            wraplength=760,
-        )
-        self.holdBannerLabel.pack(side="left", fill="x", expand=True, padx=14, pady=10)
-
-        make_button(
-            self.holdBanner,
-            "Dismiss",
-            self.holdBanner.pack_forget,
-            variant="outline",
-            width=82,
-            height=28,
-        ).pack(side="right", padx=12, pady=8)
-
-    def _show_hold_alert(self, bookTitle, bookId, nextHold):
-        alertText = (
-            f"HOLD ALERT — Set aside '{bookTitle}' ({bookId})!\n"
-            f"Next member in reservation queue: {nextHold['memberName']} ({nextHold['memberId']}) "
-            f"— reserved on {nextHold['reservedDate']}."
-        )
-        self.holdBannerLabel.configure(text=alertText)
-        self.holdBanner.pack(fill="x", pady=(0, 10), before=self.summaryFrame)
 
     def _build_summary_strip(self):
         self.summaryFrame = ctk.CTkFrame(self, fg_color="transparent")
@@ -429,9 +390,20 @@ class LibrarianDeskView(ctk.CTkFrame):
         ok, msg = renew_loan(loan["recordId"])
         if ok:
             self.refresh_all()
-            self._notify(msg, level="success")
+            self._notify(
+                msg,
+                level="success",
+                title="Book Renewed",
+                persistent=False,
+                durationMs=3800,
+            )
         else:
-            self._notify(msg, level="warning")
+            self._notify(
+                msg,
+                level="warning",
+                title="Cannot Renew Loan",
+                persistent=True,
+            )
 
     def confirm_return(self, loan):
         currency = self.settings["currencySymbol"]
@@ -447,18 +419,66 @@ class LibrarianDeskView(ctk.CTkFrame):
         def do_return():
             ok, msg, info = return_book(loan["recordId"])
             if not ok:
-                self._notify(msg, level="danger")
+                self._notify(msg, level="danger", title="Return Failed", persistent=True)
                 return
 
             self.refresh_all()
-            if info and info.get("nextHold"):
-                self._show_hold_alert(info["title"], info["bookId"], info["nextHold"])
+
+            nextHold = info.get("nextHold") if info else None
+            fineAmount = float((info or {}).get("fineAmount", 0) or 0)
+            if fineAmount <= 0 and loan.get("isOverdue"):
+                fineAmount = float(loan.get("estimatedFine", 0) or 0)
+
+            hasFine = fineAmount > 0
+            hasHold = nextHold is not None
+
+            if hasHold and hasFine:
+                detailLines = (
+                    f"Book: {info['title']} ({info['bookId']})\n"
+                    f"Overdue Fine: {currency}{fineAmount:.2f} — owed by {loan['memberName']} ({loan['memberId']})\n"
+                    f"Hold For: {nextHold['memberName']} ({nextHold['memberId']}) — reserved {nextHold['reservedDate']}"
+                )
                 self._notify(
-                    f"{msg} HOLD ALERT: Reserve for {info['nextHold']['memberName']} ({info['nextHold']['memberId']}).",
-                    level="warning",
+                    "Book returned with BOTH an overdue fine to settle and an active reservation hold. Set this copy aside on the hold shelf.",
+                    level="fine",
+                    title="Overdue Fine & Hold Alert",
+                    details=detailLines,
+                    persistent=True,
+                )
+            elif hasHold:
+                detailLines = (
+                    f"Book: {info['title']} ({info['bookId']})\n"
+                    f"Next in Queue: {nextHold['memberName']} ({nextHold['memberId']})\n"
+                    f"Reserved On: {nextHold['reservedDate']}"
+                )
+                self._notify(
+                    "Do NOT reshelve this book. Set it aside on the Hold Shelf for the next member in the queue.",
+                    level="hold",
+                    title="Set Book Aside — Hold Alert",
+                    details=detailLines,
+                    persistent=True,
+                )
+            elif hasFine:
+                detailLines = (
+                    f"Book: {loan['title']} ({loan['bookId']})\n"
+                    f"Member: {loan['memberName']} ({loan['memberId']})\n"
+                    f"Overdue: {loan['lateDays']} day(s)   •   Fine Due: {currency}{fineAmount:.2f}"
+                )
+                self._notify(
+                    "Book returned late. The fine has been logged under Unpaid Fines for desk collection.",
+                    level="fine",
+                    title="Overdue Fine Recorded",
+                    details=detailLines,
+                    persistent=True,
                 )
             else:
-                self._notify(msg, level="success")
+                self._notify(
+                    msg,
+                    level="success",
+                    title="Book Returned",
+                    persistent=False,
+                    durationMs=3500,
+                )
 
         dialog = ConfirmDialog(
             self.winfo_toplevel(),
@@ -582,9 +602,15 @@ class LibrarianDeskView(ctk.CTkFrame):
             ok, msg = mark_fine_paid(fine["recordId"])
             if ok:
                 self.refresh_all()
-                self._notify(msg, level="success")
+                self._notify(
+                    msg,
+                    level="success",
+                    title="Fine Settled",
+                    persistent=False,
+                    durationMs=3500,
+                )
             else:
-                self._notify(msg, level="danger")
+                self._notify(msg, level="danger", title="Payment Failed", persistent=True)
 
         dialog = ConfirmDialog(
             self.winfo_toplevel(),

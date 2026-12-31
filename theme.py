@@ -101,8 +101,8 @@ def _has_font_file(keyword):
 
 
 FONTS = {
-    "title_family": "Georgia",                                            # Main page titles
-    "heading_family": "Courier Prime" if _has_font_file("courier") else "Courier New",  # Bold semi-headers
+    "title_family": "Constantia",                                            # Main page titles
+    "heading_family": "Courier Prime" if _has_font_file("courier") else "Courier",  # Bold semi-headers
     "body_family": "Comfortaa",                                           # All content & body text
     "title_size": 24,
     "heading_size": 18,
