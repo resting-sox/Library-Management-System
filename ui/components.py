@@ -572,3 +572,60 @@ class ConfirmDialog(ctk.CTkToplevel):
         self.destroy()
         if self.onConfirm:
             self.onConfirm()
+
+def attach_active_tab_text_colors(tabWidget, activeText=None, inactiveText=None):
+    """Give the active tab light/white text and inactive tabs dark text."""
+    activeColor = activeText or theme.COLORS["primary_text"]
+    inactiveColor = inactiveText or theme.COLORS["text_main"]
+
+    isTabview = hasattr(tabWidget, "_segmented_button")
+    segBtn = tabWidget._segmented_button if isTabview else tabWidget
+
+    def sync():
+        if not tabWidget.winfo_exists():
+            return
+        buttonsDict = getattr(segBtn, "_buttons_dict", {})
+        current = tabWidget.get()
+        for name, btn in buttonsDict.items():
+            btn.configure(
+                text_color=activeColor if name == current else inactiveColor
+            )
+
+    if isTabview:
+        prevCmd = getattr(tabWidget, "_command", None)
+
+        def wrapped_tab_cmd():
+            sync()
+            if callable(prevCmd):
+                prevCmd()
+
+        tabWidget.configure(command=wrapped_tab_cmd)
+
+        origSet = tabWidget.set
+
+        def wrapped_set(*args, **kwargs):
+            result = origSet(*args, **kwargs)
+            sync()
+            return result
+
+        tabWidget.set = wrapped_set
+    else:
+        prevCmd = getattr(segBtn, "_command", None)
+
+        def wrapped_seg_cmd(value):
+            sync()
+            if callable(prevCmd):
+                prevCmd(value)
+
+        segBtn.configure(command=wrapped_seg_cmd)
+
+        origSet = segBtn.set
+
+        def wrapped_set(*args, **kwargs):
+            result = origSet(*args, **kwargs)
+            sync()
+            return result
+
+        segBtn.set = wrapped_set
+
+    sync()

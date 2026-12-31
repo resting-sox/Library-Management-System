@@ -8,8 +8,6 @@ from core.books import (
     get_filter_options,
     resolve_book_cover,
 )
-from core.circulation import borrow_book, get_member_borrow_eligibility
-from ui.components import load_ctk_image, make_button
 from core.circulation import (
     borrow_book,
     cancel_reservation,
@@ -17,6 +15,8 @@ from core.circulation import (
     get_member_borrow_eligibility,
     place_reservation,
 )
+from ui.bookshelf_catalog import BookshelfCatalog
+from ui.components import load_ctk_image, make_button
 
 
 class CatalogView(ctk.CTkFrame):
@@ -45,7 +45,7 @@ class CatalogView(ctk.CTkFrame):
 
         self._build_header()
         self._build_filter_bar()
-        self._build_table_shell()
+        self._build_bookshelf_shell()
 
         self.searchVar.trace_add("write", self._on_search_change)
         self.refresh_catalog()
@@ -164,59 +164,12 @@ class CatalogView(ctk.CTkFrame):
         menu.pack(fill="x")
         return menu
 
-    def _build_table_shell(self):
-        tableCard = ctk.CTkFrame(
+    def _build_bookshelf_shell(self):
+        self.bookshelf = BookshelfCatalog(
             self,
-            fg_color=theme.COLORS["bg_surface"],
-            border_color=theme.COLORS["border"],
-            border_width=theme.LAYOUT["border_width"],
-            corner_radius=theme.LAYOUT["corner_radius"],
+            onOpenBook=lambda book: self.open_book_details(book["bookId"]),
         )
-        tableCard.pack(fill="both", expand=True)
-
-        headerBar = ctk.CTkFrame(
-            tableCard,
-            fg_color=theme.COLORS["bg_sidebar"],
-            corner_radius=0,
-            height=38,
-        )
-        headerBar.pack(fill="x", padx=2, pady=(2, 0))
-        headerBar.grid_propagate(False)
-        self._configure_table_columns(headerBar)
-
-        headers = [
-            (0, "Book ID", "w"),
-            (1, "Title & Copy", "w"),
-            (2, "Author", "w"),
-            (3, "Genre", "w"),
-            (4, "Language", "w"),
-            (5, "Status", "center"),
-            (6, "Details", "center"),
-        ]
-        for colIndex, titleText, anchor in headers:
-            ctk.CTkLabel(
-                headerBar,
-                text=titleText,
-                font=theme.get_font("small", "bold"),
-                text_color=theme.COLORS["text_muted"],
-                anchor=anchor,
-            ).grid(row=0, column=colIndex, sticky="ew", padx=8, pady=8)
-
-        self.tableScroll = ctk.CTkScrollableFrame(
-            tableCard,
-            fg_color=theme.COLORS["bg_surface"],
-            corner_radius=0,
-        )
-        self.tableScroll.pack(fill="both", expand=True, padx=2, pady=2)
-
-    def _configure_table_columns(self, frame):
-        frame.grid_columnconfigure(0, minsize=90, weight=0)
-        frame.grid_columnconfigure(1, minsize=230, weight=4)
-        frame.grid_columnconfigure(2, minsize=140, weight=2)
-        frame.grid_columnconfigure(3, minsize=95, weight=1)
-        frame.grid_columnconfigure(4, minsize=85, weight=1)
-        frame.grid_columnconfigure(5, minsize=110, weight=1)
-        frame.grid_columnconfigure(6, minsize=90, weight=0)
+        self.bookshelf.pack(fill="both", expand=True)
 
     def _on_search_change(self, *_args):
         if self.searchAfterJob is not None:
@@ -254,132 +207,7 @@ class CatalogView(ctk.CTkFrame):
             )
         )
 
-        for child in self.tableScroll.winfo_children():
-            child.destroy()
-
-        if not booksList:
-            emptyMsg = (
-                "No books are in the catalog yet. Sign in as a Librarian to register your first book."
-                if totalCount == 0
-                else "No books matched your current search or filters."
-            )
-            ctk.CTkLabel(
-                self.tableScroll,
-                text=emptyMsg,
-                font=theme.get_font("body"),
-                text_color=theme.COLORS["text_muted"],
-            ).pack(pady=42)
-            return
-
-        for idx, book in enumerate(booksList):
-            self._render_book_row(book, idx)
-
-    def _render_book_row(self, book, rowIndex):
-        rowBg = theme.COLORS["bg_surface"] if rowIndex % 2 == 0 else theme.COLORS["bg_subtle"]
-
-        rowFrame = ctk.CTkFrame(
-            self.tableScroll,
-            fg_color=rowBg,
-            corner_radius=6,
-        )
-        rowFrame.pack(fill="x", pady=2)
-        self._configure_table_columns(rowFrame)
-
-        ctk.CTkLabel(
-            rowFrame,
-            text=book["bookId"],
-            font=theme.get_font("small", "bold"),
-            text_color=theme.COLORS["accent"],
-            anchor="w",
-        ).grid(row=0, column=0, sticky="ew", padx=8, pady=10)
-
-        titleCell = ctk.CTkFrame(rowFrame, fg_color="transparent")
-        titleCell.grid(row=0, column=1, sticky="ew", padx=8, pady=8)
-
-        ctk.CTkLabel(
-            titleCell,
-            text=book["title"],
-            font=theme.get_font("body", "bold"),
-            text_color=theme.COLORS["text_main"],
-            anchor="w",
-            wraplength=260,
-            justify="left",
-        ).pack(anchor="w")
-
-        if book["totalCopies"] > 1:
-            copyText = (
-                f"Copy {book['copyIndex']} of {book['totalCopies']}  "
-                f"({book['availableCopies']} avail.)"
-            )
-            ctk.CTkLabel(
-                titleCell,
-                text=f" {copyText} ",
-                font=theme.get_font("small", "bold"),
-                fg_color=theme.COLORS["secondary"],
-                text_color=theme.COLORS["secondary_text"],
-                corner_radius=6,
-            ).pack(anchor="w", pady=(3, 0))
-
-        ctk.CTkLabel(
-            rowFrame,
-            text=book["author"],
-            font=theme.get_font("body"),
-            text_color=theme.COLORS["text_main"],
-            anchor="w",
-            wraplength=160,
-            justify="left",
-        ).grid(row=0, column=2, sticky="ew", padx=8, pady=10)
-
-        ctk.CTkLabel(
-            rowFrame,
-            text=book["genre"],
-            font=theme.get_font("small"),
-            text_color=theme.COLORS["text_muted"],
-            anchor="w",
-        ).grid(row=0, column=3, sticky="ew", padx=8, pady=10)
-
-        ctk.CTkLabel(
-            rowFrame,
-            text=book["language"],
-            font=theme.get_font("small"),
-            text_color=theme.COLORS["text_muted"],
-            anchor="w",
-        ).grid(row=0, column=4, sticky="ew", padx=8, pady=10)
-
-        if not book["isBorrowed"]:
-            statusText = "Available"
-            pillBg = theme.COLORS["success_bg"]
-            pillFg = theme.COLORS["success"]
-        elif book["isOverdue"]:
-            statusText = "Overdue"
-            pillBg = theme.COLORS["danger_bg"]
-            pillFg = theme.COLORS["danger"]
-        else:
-            statusText = "Checked Out"
-            pillBg = theme.COLORS["warning_bg"]
-            pillFg = theme.COLORS["warning"]
-
-        statusHolder = ctk.CTkFrame(rowFrame, fg_color="transparent")
-        statusHolder.grid(row=0, column=5, padx=6, pady=8)
-
-        ctk.CTkLabel(
-            statusHolder,
-            text=f"  {statusText}  ",
-            font=theme.get_font("small", "bold"),
-            fg_color=pillBg,
-            text_color=pillFg,
-            corner_radius=999,
-            height=24,
-        ).pack()
-
-        make_button(
-            rowFrame,
-            "View",
-            lambda bid=book["bookId"]: self.open_book_details(bid),
-            variant="outline",
-            width=72,
-            height=30,
-        ).grid(row=0, column=6, padx=8, pady=8)
+        self.bookshelf.set_books(booksList)
 
     def open_book_details(self, bookId):
         details = get_book_details(bookId)
@@ -691,10 +519,10 @@ class BookDetailsDialog(ctk.CTkToplevel):
         ).pack(side="right")
 
         if self.currentUser and self.currentUser["role"] == "librarian":
-                    self.actionNoteLabel.configure(
-                        text="Librarian view — self-borrowing and reservations are for Member cards only."
-                    )
-                    return
+            self.actionNoteLabel.configure(
+                text="Librarian view — self-borrowing and reservations are for Member cards only."
+            )
+            return
 
         memberId = self.currentUser["memberId"] if self.currentUser else None
         resInfo = get_book_reservation_info(self.book["bookId"], memberId=memberId)

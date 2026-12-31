@@ -8,8 +8,9 @@ from ui.librarian_books import LibrarianBooksView
 from ui.librarian_desk import LibrarianDeskView
 from ui.account_view import AccountView
 from ui.librarian_settings import LibrarianSettingsView
-from ui.ad_widget import SidebarAdCard
 from ui.quiz_view import QuizView
+from ui.ad_widget import FakeAdDialog, SidebarAdCard, pick_random_ad
+from ui.cutout_text import CutoutTitleLabel
 
 
 class AppWindow(ctk.CTkFrame):
@@ -126,12 +127,15 @@ class AppWindow(ctk.CTkFrame):
             self.logoRef = logoImg
             ctk.CTkLabel(leftBox, text="", image=logoImg).pack(side="left", padx=(0, 10))
 
-        ctk.CTkLabel(
+        self.topTitleRef = CutoutTitleLabel(
             leftBox,
             text=self.settings["libraryName"],
-            font=theme.get_font("heading", "bold"),
-            text_color=theme.COLORS["text_main"],
-        ).pack(side="left")
+            letterHeight=28,
+            letterGap=3,
+            wordGap=12,
+            maxWidth=470,
+        )
+        self.topTitleRef.pack(side="left")
 
         isLibrarian = self.currentUser is not None and self.currentUser["role"] == "librarian"
         modeText = "Librarian Desk" if isLibrarian else "Kiosk Mode"
@@ -320,6 +324,12 @@ class AppWindow(ctk.CTkFrame):
                 self.navigate("librarian_desk")
             else:
                 self.navigate("catalog")
+            self.after(
+                200,
+                lambda: self.show_random_ad_popup(
+                    "SIGNED IN • SPONSORED AD BREAK"
+                ),
+            )
 
         dialog = LoginDialog(
             self.rootWindow,
@@ -357,10 +367,29 @@ class AppWindow(ctk.CTkFrame):
         self.refresh_chrome()
         self.navigate("catalog")
         self.toast.show(reason, level="info")
+        self.after(
+            200,
+            lambda: self.show_random_ad_popup(
+                "LOGGED OUT • SPONSORED AD BREAK"
+            ),
+        )
 
     def handle_settings_saved(self, message):
         self.refresh_chrome()
         self.toast.show(message, level="success")
+
+    def show_random_ad_popup(self, headerNote=None):
+        if not self.winfo_exists():
+            return
+        ad, adIndex = pick_random_ad(excludeIndex=getattr(self, "_lastAdIndex", None))
+        self._lastAdIndex = adIndex
+        dialog = FakeAdDialog(
+            self.winfo_toplevel(),
+            ad=ad,
+            headerNote=headerNote,
+        )
+        self._track_dialog(dialog)
+
     # ------------------------------------------------------------------
     # Navigation & Milestone 2 Views
     # ------------------------------------------------------------------
@@ -385,7 +414,6 @@ class AppWindow(ctk.CTkFrame):
         for child in self.pageContainer.winfo_children():
             child.destroy()
 
-        
         if pageKey == "catalog":
             catalogScreen = CatalogView(
                 self.pageContainer,

@@ -10,7 +10,7 @@ from core.circulation import (
     return_book,
 )
 from core.database import get_settings
-from ui.components import ConfirmDialog, make_button
+from ui.components import ConfirmDialog, attach_active_tab_text_colors, make_button
 
 
 class LibrarianDeskView(ctk.CTkFrame):
@@ -176,6 +176,7 @@ class LibrarianDeskView(ctk.CTkFrame):
         )
         self.tabSelector.set(self.activeTab)
         self.tabSelector.pack(side="left", padx=(0, 12))
+        attach_active_tab_text_colors(self.tabSelector, activeText="#FFFFFF")
 
         ctk.CTkEntry(
             inner,

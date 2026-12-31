@@ -2,7 +2,7 @@ import customtkinter as ctk
 import theme
 from core.auth import get_all_members, register_member, update_library_settings
 from core.database import get_settings
-from ui.components import make_button
+from ui.components import attach_active_tab_text_colors, make_button
 
 
 class LibrarianSettingsView(ctk.CTkFrame):
@@ -68,6 +68,7 @@ class LibrarianSettingsView(ctk.CTkFrame):
         )
         self.tabSelector.set(self.activeTab)
         self.tabSelector.pack(side="left")
+        attach_active_tab_text_colors(self.tabSelector, activeText="#FFFFFF")
 
     def _on_tab_change(self, tabName):
         self.activeTab = tabName

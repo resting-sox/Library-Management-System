@@ -6,7 +6,7 @@ from core.circulation import (
     get_member_dashboard_data,
 )
 from core.database import get_settings
-from ui.components import ConfirmDialog, make_button
+from ui.components import ConfirmDialog, attach_active_tab_text_colors, make_button
 
 
 class AccountView(ctk.CTkFrame):
@@ -138,6 +138,7 @@ class AccountView(ctk.CTkFrame):
         )
         self.tabSelector.set(self.activeTab)
         self.tabSelector.pack(side="left")
+        attach_active_tab_text_colors(self.tabSelector, activeText="#FFFFFF")
 
         make_button(
             bar,

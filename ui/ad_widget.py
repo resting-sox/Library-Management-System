@@ -85,6 +85,13 @@ FAKE_ADS = [
     },
 ]
 
+def pick_random_ad(excludeIndex=None):
+    if len(FAKE_ADS) <= 1 or excludeIndex is None:
+        idx = random.randrange(len(FAKE_ADS))
+    else:
+        choices = [i for i in range(len(FAKE_ADS)) if i != excludeIndex]
+        idx = random.choice(choices)
+    return FAKE_ADS[idx], idx
 
 class SidebarAdCard(ctk.CTkFrame):
     def __init__(self, parent, onTrackDialog=None):
@@ -171,7 +178,7 @@ class SidebarAdCard(ctk.CTkFrame):
 
 
 class FakeAdDialog(ctk.CTkToplevel):
-    def __init__(self, parent, ad):
+    def __init__(self, parent, ad, headerNote=None):
         super().__init__(parent)
         self.ad = ad
 
@@ -194,9 +201,14 @@ class FakeAdDialog(ctk.CTkToplevel):
         badgeRow = ctk.CTkFrame(card, fg_color="transparent")
         badgeRow.pack(fill="x", padx=22, pady=(18, 6))
 
+        badgeLabel = (
+            f"  {headerNote}  "
+            if headerNote
+            else f"  {ad['badge']} • 100% FAKE PRODUCT  "
+        )
         ctk.CTkLabel(
             badgeRow,
-            text=f"  {ad['badge']} • 100% FAKE PRODUCT  ",
+            text=badgeLabel,
             font=theme.get_font("small", "bold"),
             fg_color=theme.COLORS["warning_bg"],
             text_color=theme.COLORS["warning"],
